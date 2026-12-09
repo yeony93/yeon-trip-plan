@@ -124,6 +124,13 @@ export function initMap(onPick: (lat: number, lng: number) => void, onPin: (k: s
   layer.addTo(map);
   map.on('click', e => { if (ui.pick) onPick(e.latlng.lat, e.latlng.lng); });
   map.on('zoomend', declutter);
-  // 크기가 바뀌면(시작 화면에서 넘어올 때 포함) 지도 크기를 다시 재고 다시 그린다
-  new ResizeObserver(() => { map?.invalidateSize(); drawMap(); }).observe(el);
+  // 크기가 바뀌면(시작 화면에서 넘어올 때 포함) 지도 크기를 다시 재고 다시 그린다.
+  // 숨어 있다가(체크리스트·가계부 화면) 다시 보이면 그날 장소에 맞춰 화면을 다시 맞춘다
+  let lastW = el.clientWidth;
+  new ResizeObserver(() => {
+    if (!lastW && el.clientWidth) fitKey = '';
+    lastW = el.clientWidth;
+    map?.invalidateSize();
+    drawMap();
+  }).observe(el);
 }

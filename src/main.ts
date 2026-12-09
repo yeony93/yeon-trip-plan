@@ -4,7 +4,7 @@ import './style.css';
 import {
   S, setTrip, ui, hist, CATS, norm, SAMPLE, uid, save, snap, commit, onRender, place, locate, dShort, firstRun, nightsTxt,
   newTrip, openTrip, deleteTrip, restoreTrip, importTrips, backupOne, backupAll, tripCount, MAX_TRIPS, onSaveFail, curTripId,
-  getTrip, editTrip, resizeDays,
+  getTrip, editTrip, resizeDays, isMode, defaultChecklist,
 } from './state.ts';
 import type { Category, Trip, Place } from './state.ts';
 import { initStart, openStart, closeStart, renderTrips, endEdit } from './views/start.ts';
@@ -15,6 +15,7 @@ import type { Parsed } from './links.ts';
 import { initMap, drawMap } from './map.ts';
 import { renderPlan, renderSaved } from './views/plan.ts';
 import { renderGo } from './views/go.ts';
+import { renderCheck } from './views/check.ts';
 import { $, toast, initToast, setDefaultUndo } from './util.ts';
 
 const inp = (s: string) => $<HTMLInputElement>(s);
@@ -33,6 +34,11 @@ function render(): void {
     b.setAttribute('aria-pressed', String(on));
   });
   $<HTMLButtonElement>('#undoB').disabled = !hist.length;
+  // 체크리스트·가계부 화면에서는 지도와 날짜 탭을 숨기고 넓게 쓴다
+  const noMap = ui.mode === 'check' || ui.mode === 'budget';
+  $('.mapcol').hidden = noMap;
+  $('main.app').classList.toggle('nomap', noMap);
+  $('#tabs').hidden = noMap;
   renderTabs();
   renderList();
   $('#planOnly').hidden = ui.mode !== 'plan';
@@ -42,7 +48,23 @@ function render(): void {
 function renderTabs(): void {
   $('#tabs').innerHTML = S.days.map((_, i) => `<button class="tab${i === ui.day ? ' on' : ''}" data-a="day" data-i="${i}" aria-current="${i === ui.day}"><b>${i + 1}일차</b><small>${dShort(i)}</small></button>`).join('');
 }
-function renderList(): void { if (ui.mode === 'plan') renderPlan(); else renderGo(); }
+function renderList(): void {
+  if (ui.mode === 'plan') renderPlan();
+  else if (ui.mode === 'go') renderGo();
+  else if (ui.mode === 'check') renderCheck();
+  else $('#list').innerHTML = `<div class="dayhead"><div><h2>가계부</h2><p>다음 단계(5-3)에서 만들어요</p></div></div><div class="empty">가계부는 준비 중이에요.</div>`;
+}
+
+// ---- 체크리스트 ----
+function ckFind(id: string) { return (S.checklist ?? []).find(c => c.id === id); }
+function ckAdd(): void {
+  const text = inp('#ckText').value.trim();
+  if (!text) { inp('#ckText').focus(); return toast('추가할 항목 이름을 적어 주세요'); }
+  snap();
+  (S.checklist ??= []).push({ id: uid(), text: text.slice(0, 80), done: false });
+  commit();
+  inp('#ckText').focus(); // 연달아 여러 개 넣기 편하게
+}
 
 function undo(): void {
   const prev = hist.pop();
@@ -274,7 +296,15 @@ document.addEventListener('click', ev => {
   if (!b || (b as HTMLButtonElement).disabled) return;
   const a = b.dataset.a, k = b.dataset.k ?? '', pid = b.dataset.p ?? '';
   if (a === 'day') { ui.day = +(b.dataset.i ?? 0); ui.open = null; render(); }
-  else if (a === 'mode') { ui.mode = b.dataset.m === 'go' ? 'go' : 'plan'; ui.open = null; ui.pick = false; updPick(); render(); }
+  else if (a === 'mode') { ui.mode = isMode(b.dataset.m) ? b.dataset.m : 'plan'; ui.open = null; ui.pick = false; updPick(); render(); }
+  else if (a === 'cktog') { const c = ckFind(b.dataset.c ?? ''); if (!c) return; c.done = !c.done; commit(); }
+  else if (a === 'ckdel') {
+    const c = ckFind(b.dataset.c ?? ''); if (!c) return;
+    snap(); S.checklist = (S.checklist ?? []).filter(x => x !== c); commit(); toast(`‘${c.text}’을(를) 지웠어요`, true);
+  }
+  else if (a === 'ckadd') ckAdd();
+  else if (a === 'ckreset') { snap(); (S.checklist ?? []).forEach(c => { c.done = false; }); commit(); toast('체크를 모두 해제했어요', true); }
+  else if (a === 'ckdefault') { snap(); S.checklist = defaultChecklist(); commit(); toast('기본 항목 16개를 넣었어요', true); }
   else if (a === 'open') { ui.open = ui.open === k ? null : k; renderList(); }
   else if (a === 'up' || a === 'down') swap(k, a === 'up' ? -1 : 1);
   else if (a === 'rm') { const L = locate(k); if (!L) return; snap(); const nm = place(S.days[L.di][L.i].p).name; S.days[L.di].splice(L.i, 1); ui.open = null; commit(); toast(`‘${nm}’을(를) 일정에서 뺐어요`, true); }
@@ -333,6 +363,8 @@ document.addEventListener('input', ev => {
 });
 
 document.addEventListener('keydown', ev => {
+  // 체크리스트 추가 칸에서 Enter = 추가 (한글 입력 중 조합 Enter는 무시)
+  if (ev.key === 'Enter' && (ev.target as Element).id === 'ckText' && !ev.isComposing) { ev.preventDefault(); ckAdd(); return; }
   if (ev.key !== 'Escape') return;
   if (!$('#ov').hidden) closeBk();
   else if (ui.pick) { ui.pick = false; ui.pending = null; updPick(); drawMap(); }

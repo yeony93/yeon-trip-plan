@@ -24,7 +24,21 @@ export interface Trip {
   isSample?: boolean;
   dest?: { name: string; lat?: number; lng?: number }; // 여행지. 좌표는 인기 도시 목록에서 골랐을 때만
   autoTitle?: boolean; // true면 날짜가 바뀔 때 제목의 "N박 N일"도 같이 바꾼다
+  checklist?: CheckItem[]; // 준비물·할 일 (v0.5). 예전 여행에는 없다
 }
+
+// ---- 체크리스트 (PRD F15) ----
+// 분류(구분) 없이 한 줄 목록. 예전 데이터의 cat 값은 불러올 때 버린다
+export interface CheckItem { id: string; text: string; done: boolean }
+const CK_DEFAULT: string[] = [
+  '여권 (남은 기간 6개월 이상)', '항공권 e-티켓', '숙소 예약 확인', '여행자 보험', '환전·트래블카드',
+  '휴대폰 충전기', '보조배터리', '유심·eSIM', '멀티 어댑터', '이어폰',
+  '갈아입을 옷', '편한 신발', '세면도구', '상비약',
+  '구글맵 오프라인 지도 받기', '일정 백업해 두기',
+];
+/** 새 여행에 넣는 기본 체크리스트 16개. done에 든 순서(0부터)는 체크된 상태로 */
+export const defaultChecklist = (done: number[] = []): CheckItem[] =>
+  CK_DEFAULT.map((text, i) => ({ id: uid(), text, done: done.includes(i) }));
 
 export const MAX_DAYS = 30;
 
@@ -62,6 +76,7 @@ const P = (id: string, name: string, cat: Category, lat: number, lng: number, du
 export const SAMPLE = () => ({
   title: '타이베이 3박 4일', start: '2026-12-18', isSample: true, st: ['14:00', '09:30', '08:30', '09:00'],
   dest: { name: '타이베이', lat: 25.0418, lng: 121.5360 }, autoTitle: true,
+  checklist: defaultChecklist([0, 1, 2, 5, 6, 10]), // 여권·항공권·숙소·충전기·보조배터리·옷은 챙긴 상태
   places: [
     P('h', '시먼딩 숙소', 'stay', 25.0421, 121.5070, 0, '체크인 15:00, 짐 먼저 맡기기'),
     P('p1', '룽산사', 'sight', 25.0372, 121.4999, 40, '향은 입구에서 무료로 나눠줌'),
@@ -117,6 +132,13 @@ export function norm(o: any): Trip | null {
     t.dest = d;
   }
   if (o.autoTitle) t.autoTitle = true;
+  // 체크리스트 (v0.5). 없으면 넣지 않는다 → 화면에서 "기본 항목 넣기"를 보여준다
+  if (Array.isArray(o.checklist)) {
+    t.checklist = o.checklist
+      .filter((c: any) => c && typeof c.text === 'string' && c.text.trim())
+      .slice(0, 200)
+      .map((c: any): CheckItem => ({ id: String(c.id || uid()), text: c.text.trim().slice(0, 80), done: !!c.done }));
+  }
   return t;
 }
 
@@ -277,20 +299,27 @@ export function tripStatus(start: string, days: number): TripStatus {
   return { kind: 'past', label: '지난 여행' };
 }
 
-export interface TripSummary { id: string; title: string; start: string; days: number; places: number; status: TripStatus }
+export interface TripSummary { id: string; title: string; start: string; days: number; places: number; status: TripStatus; check: { done: number; total: number } }
 /** 목록 순서: 여행 중 → 다가오는 여행(가까운 순) → 지난 여행(최근에 끝난 순) */
 export function listTrips(): TripSummary[] {
   const order = { now: 0, soon: 1, past: 2 };
   return Object.values(store.trips)
-    .map(t => ({ id: t.id, title: t.title, start: t.start, days: t.days.length, places: t.places.length, status: tripStatus(t.start, t.days.length) }))
+    .map(t => ({
+      id: t.id, title: t.title, start: t.start, days: t.days.length, places: t.places.length, status: tripStatus(t.start, t.days.length),
+      check: { done: (t.checklist ?? []).filter(c => c.done).length, total: (t.checklist ?? []).length },
+    }))
     .sort((a, b) => order[a.status.kind] - order[b.status.kind]
       || (a.status.kind === 'past' ? addDays(b.start, b.days - 1).localeCompare(addDays(a.start, a.days - 1)) : a.start.localeCompare(b.start)));
 }
 
+/** 여행 페이지의 화면: 일정 짜기 / 여행 중 / 체크리스트 / 가계부 */
+export type Mode = 'plan' | 'go' | 'check' | 'budget';
+export const isMode = (m: unknown): m is Mode => m === 'plan' || m === 'go' || m === 'check' || m === 'budget';
+
 /** 화면 상태 (저장하지 않음) */
 export const ui = {
   day: 0,
-  mode: 'plan' as 'plan' | 'go',
+  mode: 'plan' as Mode,
   all: false,
   pick: false,
   pending: null as { lat: number; lng: number } | null,

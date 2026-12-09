@@ -1,7 +1,7 @@
 // 시작 화면: 여행지 → 출발일·도착일 → 여행 이름 → "여행 시작하기"
 
 import { CITIES } from '../cities.ts';
-import { MAX_DAYS, daysBetween, nightsTxt, tripTitle, addDays, listTrips, curTripId, getTrip } from '../state.ts';
+import { MAX_DAYS, daysBetween, nightsTxt, tripTitle, addDays, listTrips, curTripId, getTrip, defaultChecklist } from '../state.ts';
 import type { Trip } from '../state.ts';
 import { $, esc } from '../util.ts';
 
@@ -20,7 +20,7 @@ export function renderTrips(): void {
   box.hidden = !L.length;
   box.innerHTML = `<h3>내 여행 <small>${L.length}개</small></h3><ul class="tlist">${L.map(t => `<li class="tcard ${t.status.kind}${t.id === cur ? ' cur' : ''}">
     <button class="tmain" data-open="${esc(t.id)}"><span class="tbadge ${t.status.kind}">${esc(t.status.label)}</span><b>${esc(t.title)}</b>
-    <small><span class="nw">${fmtRange(t.start, t.days)}</span> · <span class="nw">${nightsTxt(t.days)}</span> · <span class="nw">장소 ${t.places}곳</span>${t.id === cur ? ' · <span class="nw">보고 있는 여행</span>' : ''}</small></button>
+    <small><span class="nw">${fmtRange(t.start, t.days)}</span> · <span class="nw">${nightsTxt(t.days)}</span> · <span class="nw">장소 ${t.places}곳</span>${t.check.total ? ` · <span class="nw${t.check.done === t.check.total ? ' ckall' : ''}">준비물 ${t.check.done}/${t.check.total}</span>` : ''}${t.id === cur ? ' · <span class="nw">보고 있는 여행</span>' : ''}</small></button>
     <div class="tact"><button class="tedit" data-edit="${esc(t.id)}" aria-label="${esc(t.title)} 수정">수정</button>
     <button class="ic" data-del="${esc(t.id)}" aria-label="${esc(t.title)} 지우기">×</button></div></li>`).join('')}</ul>`;
 }
@@ -173,6 +173,7 @@ function create(): void {
     st: Array.from({ length: n }, () => '09:00'),
     dest: c ? { name: c.name, lat: c.lat, lng: c.lng } : { name: destName().slice(0, 30) },
     autoTitle: !f.titleEdited,
+    checklist: defaultChecklist(), // 새 여행에는 기본 준비물·할 일을 넣어 준다
   });
 }
 
