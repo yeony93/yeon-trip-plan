@@ -1,15 +1,20 @@
 // 앱 시작: 화면 그리기, 버튼·입력·드래그 이벤트 연결
 
 import './style.css';
-import { S, setTrip, ui, hist, CATS, norm, SAMPLE, uid, save, snap, commit, onRender, place, locate, dShort, firstRun, MAX_DAYS, addDays, daysBetween, nightsTxt } from './state.ts';
+import {
+  S, setTrip, ui, hist, CATS, norm, SAMPLE, uid, save, snap, commit, onRender, place, locate, dShort, firstRun, nightsTxt,
+  newTrip, openTrip, deleteTrip, restoreTrip, importTrips, backupOne, backupAll, tripCount, MAX_TRIPS, onSaveFail, curTripId,
+  getTrip, editTrip, resizeDays,
+} from './state.ts';
 import type { Category, Trip } from './state.ts';
-import { initStart, openStart, closeStart } from './views/start.ts';
+import { initStart, openStart, closeStart, renderTrips, endEdit } from './views/start.ts';
+import type { TripInfo } from './views/start.ts';
 import { optimizeRoute } from './route.ts';
 import { parseLoc } from './links.ts';
 import { initMap, drawMap } from './map.ts';
 import { renderPlan, renderSaved } from './views/plan.ts';
 import { renderGo } from './views/go.ts';
-import { $, toast } from './util.ts';
+import { $, toast, initToast, setDefaultUndo } from './util.ts';
 
 const inp = (s: string) => $<HTMLInputElement>(s);
 
@@ -17,11 +22,8 @@ function render(): void {
   if (ui.day >= S.days.length) ui.day = S.days.length - 1;
   const t = inp('#title');
   if (document.activeElement !== t) t.value = S.title;
-  inp('#start').value = S.start;
-  const end = inp('#end');
-  end.value = addDays(S.start, S.days.length - 1); // 도착일 = 출발일 + (일수 - 1)
-  end.min = S.start;
-  end.max = addDays(S.start, MAX_DAYS - 1);
+  // 날짜는 글자로만 보여준다 (고치는 곳은 '내 여행' 목록의 "수정")
+  $('#dates').textContent = `${dShort(0)} ~ ${dShort(S.days.length - 1)}`;
   $('#stat').textContent = `${nightsTxt(S.days.length)} · 저장한 장소 ${S.places.length}곳`;
   $('#sampleNote').hidden = !S.isSample;
   document.querySelectorAll<HTMLButtonElement>('.seg button').forEach(b => {
@@ -37,8 +39,7 @@ function render(): void {
   drawMap();
 }
 function renderTabs(): void {
-  $('#tabs').innerHTML = S.days.map((_, i) => `<button class="tab${i === ui.day ? ' on' : ''}" data-a="day" data-i="${i}" aria-current="${i === ui.day}"><b>${i + 1}일차</b><small>${dShort(i)}</small></button>`).join('')
-    + (ui.mode === 'plan' ? `<button class="tab add" data-a="addday">+ 하루</button>` : '');
+  $('#tabs').innerHTML = S.days.map((_, i) => `<button class="tab${i === ui.day ? ' on' : ''}" data-a="day" data-i="${i}" aria-current="${i === ui.day}"><b>${i + 1}일차</b><small>${dShort(i)}</small></button>`).join('');
 }
 function renderList(): void { if (ui.mode === 'plan') renderPlan(); else renderGo(); }
 
@@ -86,51 +87,101 @@ function updPick(): void {
   $('#fig').classList.toggle('picking', ui.pick);
   $('#pickB').textContent = ui.pick ? '찍는 중…' : '지도에서 찍기';
 }
-function openBk(): void { $<HTMLTextAreaElement>('#bk').value = JSON.stringify(S); $('#newWarn').hidden = true; $('#ov').hidden = false; $('#bk').focus(); }
+/** 백업 창 열기. 보고 있는 여행이 없으면(시작 화면에서 열 때) 글상자를 비워 둔다 */
+function openBk(): void { $<HTMLTextAreaElement>('#bk').value = hasOpen ? backupOne() : ''; $('#ov').hidden = false; $('#bk').focus(); }
 function closeBk(): void { $('#ov').hidden = true; }
 
-/** 백업 내용을 클립보드에 복사. 성공하면 true */
-async function copyBackup(): Promise<boolean> {
+/** 백업 글상자의 내용을 클립보드에 복사 */
+async function copyBackup(): Promise<void> {
   const ta = $<HTMLTextAreaElement>('#bk');
-  try { await navigator.clipboard.writeText(ta.value); toast('복사했어요. 메모장 등에 붙여넣어 두세요'); return true; }
-  catch { ta.select(); toast('내용을 선택해 뒀어요. 직접 복사해 주세요'); return false; }
+  try { await navigator.clipboard.writeText(ta.value); toast('복사했어요. 메모장 등에 붙여넣어 두세요'); }
+  catch { ta.select(); toast('내용을 선택해 뒀어요. 직접 복사해 주세요'); }
 }
 
-// ---- 시작 화면 ----
-let hasTrip = !firstRun; // 처음 실행해서 아직 여행을 안 만들었으면 false
-function startTrip(t: Trip, keepSample: boolean, msg: string): void {
-  if (hasTrip) snap(); // 이전 일정은 되돌리기로 복구할 수 있게
-  setTrip(t);
-  hasTrip = true;
-  ui.day = 0; ui.open = null; ui.all = false; ui.mode = 'plan'; ui.pick = false; ui.pending = null;
+/** 붙여넣은 백업 불러오기: 여행 하나(예전 형식) 또는 { trips: [...] }(모든 여행). 지금 여행을 덮어쓰지 않고 새로 추가한다 */
+function loadBackup(): void {
+  let raw: unknown = null;
+  try { raw = JSON.parse($<HTMLTextAreaElement>('#bk').value); } catch { /* 아래에서 안내 */ }
+  const arr = raw && typeof raw === 'object' && Array.isArray((raw as { trips?: unknown }).trips) ? (raw as { trips: unknown[] }).trips : [raw];
+  const list = arr.map(norm).filter((t): t is Trip => !!t);
+  if (!list.length) return toast('불러올 수 없는 내용이에요. 백업한 내용 전체를 붙여넣어 주세요');
+  if (tripCount() >= MAX_TRIPS) return toast(`여행은 ${MAX_TRIPS}개까지 저장할 수 있어요. 지난 여행을 지워 주세요`);
+  const ids = importTrips(list);
+  if (!ids.length) return toast('저장 공간이 부족해요. 지난 여행을 지우거나 백업해 주세요');
+  closeBk();
+  const skipped = list.length - ids.length;
+  if (ids.length === 1) { goTrip(ids[0]); toast(`‘${S.title}’을(를) 내 여행에 추가했어요`); }
+  else { openStart(hasOpen); toast(`여행 ${ids.length}개를 내 여행에 추가했어요${skipped ? ` (${skipped}개는 개수 제한으로 빠졌어요)` : ''}`); }
+}
+
+// ---- 시작 화면과 내 여행 목록 ----
+let hasOpen = !firstRun; // 보고 있는 여행이 있는지 (시작 화면의 "닫기"를 보여줄지)
+function resetUi(): void {
+  ui.day = 0; ui.open = null; ui.all = false; ui.mode = 'plan'; ui.pick = false; ui.pending = null; ui.q = '';
   $('#allB').setAttribute('aria-pressed', 'false');
+  inp('#q').value = '';
   updPick();
-  closeStart();
-  commit(keepSample);
-  toast(msg, hist.length > 0);
 }
-function openNewTrip(): void { closeBk(); openStart(hasTrip); }
-
-/** 도착일을 바꿨을 때: 일수를 늘리거나 줄인다 (PRD "여행 기간 규칙") */
-function changeEnd(value: string): void {
-  const n = value ? daysBetween(S.start, value) + 1 : 0;
-  if (n < 1) { render(); return toast('도착일은 출발일보다 빠를 수 없어요'); }
-  if (n > MAX_DAYS) { render(); return toast(`최대 ${MAX_DAYS}일까지 만들 수 있어요`); }
-  if (n === S.days.length) return;
-  if (n < S.days.length) {
-    const lost = S.days.slice(n).reduce((c, d) => c + d.length, 0);
-    if (lost && !confirm(`${n + 1}일차부터 일정 ${lost}곳이 빠져요.\n장소는 지우지 않고 '일정에 아직 없는 장소'로 돌려놓을게요. 계속할까요?`)) { render(); return; }
-    snap();
-    S.days.length = n;
-    S.st.length = n;
-    commit();
-    toast(lost ? `${nightsTxt(n)}로 줄였어요. 빠진 장소는 아래 목록에 있어요` : `${nightsTxt(n)}로 줄였어요`, true);
-  } else {
-    snap();
-    while (S.days.length < n) { S.days.push([]); S.st.push('09:00'); }
-    commit();
-    toast(`${nightsTxt(n)}로 늘렸어요`, true);
-  }
+/** 새 여행 시작 (시작 화면에서 만들기, 또는 예시 구경) */
+function startTrip(t: Trip, keepSample: boolean, msg: string): void {
+  if (!t.isSample && tripCount() >= MAX_TRIPS) return toast(`여행은 ${MAX_TRIPS}개까지 저장할 수 있어요. 지난 여행을 지워 주세요`);
+  newTrip(t);
+  hasOpen = true;
+  resetUi();
+  closeStart();
+  commit(keepSample); // 예시가 아니면 여기서 목록에 저장된다
+  toast(msg);
+}
+/** 목록의 여행 열기 */
+function goTrip(id: string): void {
+  if (!openTrip(id)) return;
+  hasOpen = true;
+  resetUi();
+  closeStart();
+  render();
+}
+/** 목록에서 여행 지우기 (확인 → 지우기 → 알림의 되돌리기로 살리기) */
+function removeTrip(id: string): void {
+  const title = document.querySelector(`[data-open="${CSS.escape(id)}"] b`)?.textContent ?? '이 여행';
+  if (!confirm(`‘${title}’을(를) 지울까요?\n장소와 메모도 모두 지워져요.`)) return;
+  endEdit();
+  const wasOpen = id === curTripId();
+  const t = deleteTrip(id);
+  if (!t) return;
+  if (wasOpen) { hasOpen = false; openStart(false); } else renderTrips();
+  toast(`‘${title}’을(를) 지웠어요`, () => {
+    restoreTrip(t);
+    if (wasOpen) goTrip(t.id); else renderTrips();
+    toast(`‘${title}’을(를) 살렸어요`);
+  });
+}
+/**
+ * '내 여행' 목록에서 여행지·날짜·이름 수정 (PRD "여행 기간 규칙")
+ * 날이 줄어 일정이 빠지면 확인을 받고, 빠진 장소는 지우지 않고 '일정에 아직 없는 장소'로 돌아간다
+ */
+function applyEdit(id: string, info: TripInfo): void {
+  const t = getTrip(id);
+  if (!t) return;
+  const lost = t.days.slice(info.days).reduce((c, d) => c + d.length, 0);
+  if (lost && !confirm(`${info.days + 1}일차부터 일정 ${lost}곳이 빠져요.\n장소는 지우지 않고 '일정에 아직 없는 장소'로 돌려놓을게요. 계속할까요?`)) return;
+  const before = editTrip(id, x => {
+    x.dest = info.dest;
+    x.start = info.start;
+    resizeDays(x, info.days);
+    x.autoTitle = info.autoTitle;
+    if (!info.autoTitle) x.title = info.title;
+  });
+  if (!before) return;
+  endEdit();
+  renderTrips();
+  if (id === curTripId()) render(); // 보고 있는 여행이면 뒤의 일정 화면도 맞춘다
+  const title = getTrip(id)?.title ?? '';
+  toast(lost ? `‘${title}’ 수정했어요. 빠진 장소는 그 여행의 아래 목록에 있어요` : `‘${title}’ 수정했어요`, () => {
+    restoreTrip(before);
+    renderTrips();
+    if (id === curTripId()) render();
+    toast('수정 전으로 되돌렸어요');
+  });
 }
 function swap(k: string, dir: number): void {
   const L = locate(k);
@@ -144,10 +195,17 @@ function swap(k: string, dir: number): void {
 
 // ---- 시작 준비 ----
 onRender(render);
+initToast();
+setDefaultUndo(undo);
+onSaveFail(() => toast('저장 공간이 부족해요. 지난 여행을 지우거나 백업해 주세요'));
 initStart({
   onCreate: t => startTrip(t, false, `‘${t.title}’ 여행을 시작했어요`),
-  onSample: () => startTrip(norm(SAMPLE())!, true, '예시 일정을 넣었어요'),
+  onSample: () => startTrip(norm(SAMPLE())!, true, '예시 일정이에요. 손을 대면 내 여행에 저장돼요'),
   onCancel: closeStart,
+  onOpen: goTrip,
+  onDelete: removeTrip,
+  onImport: openBk,
+  onEdit: applyEdit,
 });
 $('#fCat').innerHTML = Object.entries(CATS).map(([k, c]) => `<option value="${k}"${k === 'sight' ? ' selected' : ''}>${c.n}</option>`).join('');
 
@@ -175,8 +233,6 @@ document.addEventListener('click', ev => {
   if (!b || (b as HTMLButtonElement).disabled) return;
   const a = b.dataset.a, k = b.dataset.k ?? '', pid = b.dataset.p ?? '';
   if (a === 'day') { ui.day = +(b.dataset.i ?? 0); ui.open = null; render(); }
-  else if (a === 'addday') { if (S.days.length >= MAX_DAYS) return toast(`최대 ${MAX_DAYS}일까지 만들 수 있어요`); snap(); S.days.push([]); S.st.push('09:00'); ui.day = S.days.length - 1; commit(); }
-  else if (a === 'delday') { if (S.days.length < 2) return; snap(); S.days.splice(ui.day, 1); S.st.splice(ui.day, 1); ui.day = Math.max(0, ui.day - 1); commit(); toast('하루를 삭제했어요', true); }
   else if (a === 'mode') { ui.mode = b.dataset.m === 'go' ? 'go' : 'plan'; ui.open = null; ui.pick = false; updPick(); render(); }
   else if (a === 'open') { ui.open = ui.open === k ? null : k; renderList(); }
   else if (a === 'up' || a === 'down') swap(k, a === 'up' ? -1 : 1);
@@ -192,31 +248,15 @@ document.addEventListener('click', ev => {
   else if (a === 'undo') undo();
   else if (a === 'backup') openBk();
   else if (a === 'close') closeBk();
-  else if (a === 'copy') copyBackup();
-  else if (a === 'newtrip') {
-    // 직접 만든 일정이 있으면 먼저 백업을 권한다
-    if (hasTrip && S.places.length && !S.isSample) $('#newWarn').hidden = false;
-    else openNewTrip();
-  }
-  else if (a === 'newcopy') copyBackup().then(ok => { if (ok) openNewTrip(); });
-  else if (a === 'newgo') openNewTrip();
-  else if (a === 'newno') $('#newWarn').hidden = true;
-  else if (a === 'load') {
-    let n = null;
-    try { n = norm(JSON.parse($<HTMLTextAreaElement>('#bk').value)); } catch { /* 아래에서 안내 */ }
-    if (!n) return toast('불러올 수 없는 내용이에요. 백업한 내용 전체를 붙여넣어 주세요');
-    // 불러온 일정은 내 일정으로 취급 (새로고침해도 예시로 바뀌지 않게)
-    snap(); setTrip(n); ui.day = 0; ui.open = null; commit(); closeBk(); toast('일정을 불러왔어요', true);
-  }
-  else if (a === 'sample') { closeBk(); startTrip(norm(SAMPLE())!, true, '예시 일정을 넣었어요'); }
+  else if (a === 'copy') { if (!hasOpen) return toast('보고 있는 여행이 없어요. ‘모든 여행 복사’를 써 주세요'); $<HTMLTextAreaElement>('#bk').value = backupOne(); copyBackup(); }
+  else if (a === 'copyall') { $<HTMLTextAreaElement>('#bk').value = backupAll(); copyBackup(); }
+  else if (a === 'trips') { ui.pick = false; updPick(); openStart(hasOpen); }
+  else if (a === 'load') loadBackup();
 });
 
 // ---- 값 바꾸기 (선택 상자, 날짜, 시간 등) ----
 document.addEventListener('change', ev => {
   const t = ev.target as HTMLInputElement, f = t.dataset.f;
-  // 출발일을 바꾸면 일정은 그대로, 날짜만 같이 밀린다 (도착일도 같은 만큼 이동)
-  if (t.id === 'start') { if (/^\d{4}-\d\d-\d\d$/.test(t.value)) { snap(); S.start = t.value; commit(); } else render(); return; }
-  if (t.id === 'end') { changeEnd(t.value); return; }
   if (!f) return;
   if (f === 'st') { S.st[ui.day] = t.value || '09:00'; commit(); }
   else if (f === 'dur' || f === 'cat' || f === 'name') {

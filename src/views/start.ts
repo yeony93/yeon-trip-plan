@@ -1,16 +1,43 @@
 // 시작 화면: 여행지 → 출발일·도착일 → 여행 이름 → "여행 시작하기"
 
 import { CITIES } from '../cities.ts';
-import { MAX_DAYS, daysBetween, nightsTxt, tripTitle } from '../state.ts';
+import { MAX_DAYS, daysBetween, nightsTxt, tripTitle, addDays, listTrips, curTripId, getTrip } from '../state.ts';
 import type { Trip } from '../state.ts';
 import { $, esc } from '../util.ts';
 
+/** "12/18 ~ 12/21". 올해가 아니면 연도도 붙인다 */
+function fmtRange(start: string, days: number): string {
+  const [sy, sm, sd] = start.split('-').map(Number), [ey, em, ed] = addDays(start, days - 1).split('-').map(Number);
+  const yNow = new Date().getFullYear();
+  return `${sy !== yNow ? `${sy}/` : ''}${sm}/${sd} ~ ${ey !== sy ? `${ey}/` : ''}${em}/${ed}`;
+}
+
+/** 시작 화면 맨 위 "내 여행" 목록을 그린다 (지운 뒤 다시 그릴 때도 쓴다) */
+export function renderTrips(): void {
+  const box = document.querySelector<HTMLElement>('#sTrips');
+  if (!box) return;
+  const L = listTrips(), cur = curTripId();
+  box.hidden = !L.length;
+  box.innerHTML = `<h3>내 여행 <small>${L.length}개</small></h3><ul class="tlist">${L.map(t => `<li class="tcard ${t.status.kind}${t.id === cur ? ' cur' : ''}">
+    <button class="tmain" data-open="${esc(t.id)}"><span class="tbadge ${t.status.kind}">${esc(t.status.label)}</span><b>${esc(t.title)}</b>
+    <small><span class="nw">${fmtRange(t.start, t.days)}</span> · <span class="nw">${nightsTxt(t.days)}</span> · <span class="nw">장소 ${t.places}곳</span>${t.id === cur ? ' · <span class="nw">보고 있는 여행</span>' : ''}</small></button>
+    <div class="tact"><button class="tedit" data-edit="${esc(t.id)}" aria-label="${esc(t.title)} 수정">수정</button>
+    <button class="ic" data-del="${esc(t.id)}" aria-label="${esc(t.title)} 지우기">×</button></div></li>`).join('')}</ul>`;
+}
+
 const CUSTOM = '__custom';
 
-interface Form { city: string | null; custom: boolean; customName: string; start: string; end: string; title: string; titleEdited: boolean }
+interface Form { city: string | null; custom: boolean; customName: string; start: string; end: string; title: string; titleEdited: boolean; editId: string | null }
 let f: Form;
 
-interface Callbacks { onCreate: (t: Trip) => void; onSample: () => void; onCancel: () => void }
+/** 수정할 때 넘겨주는 값 */
+export interface TripInfo { title: string; start: string; days: number; dest: NonNullable<Trip['dest']>; autoTitle: boolean }
+
+interface Callbacks {
+  onCreate: (t: Trip) => void; onSample: () => void; onCancel: () => void;
+  onOpen: (id: string) => void; onDelete: (id: string) => void; onImport: () => void;
+  onEdit: (id: string, info: TripInfo) => void;
+}
 let cb: Callbacks;
 
 const el = () => $('#startScr');
@@ -18,15 +45,20 @@ const inp = (id: string) => $<HTMLInputElement>('#' + id);
 const destName = () => (f.custom ? f.customName : f.city ?? '').trim();
 const dayCount = () => f.start && f.end ? daysBetween(f.start, f.end) + 1 : null;
 
-/** 시작 화면 열기. canCancel이면 오른쪽 위에 "취소"를 보여준다 (이미 일정이 있을 때) */
-export function openStart(canCancel: boolean): void {
-  f = { city: null, custom: false, customName: '', start: '', end: '', title: '', titleEdited: false };
+/** 시작 화면 열기. canClose면 오른쪽 위에 "닫기"를 보여준다 (보던 여행이 있을 때) */
+export function openStart(canClose: boolean): void {
+  f = { city: null, custom: false, customName: '', start: '', end: '', title: '', titleEdited: false, editId: null };
   document.body.classList.add('starting');
   const s = el();
   s.hidden = false;
+  const fold = listTrips().length >= 3; // 여행이 많으면 목록을 먼저 보이게 새 여행 칸은 접어 둔다
   s.innerHTML = `<div class="wrap"><div class="startcard">
     <div class="sthead"><div><h1>여행 일정 플래너</h1><p>여행지와 날짜만 고르면 바로 시작해요</p></div>
-      ${canCancel ? `<button class="btn ghost" data-s="cancel">취소</button>` : ''}</div>
+      ${canClose ? `<button class="btn ghost" data-s="cancel">닫기</button>` : ''}</div>
+    <section class="stsec" id="sTrips" hidden></section>
+    ${fold ? `<button class="btn ghost" data-s="expand" id="sExpand">+ 새 여행 만들기</button>` : ''}
+    <div class="stnew" id="sNew"${fold ? ' hidden' : ''}>
+    <h2 class="stnewh" id="sNewH">새 여행 만들기</h2>
     <section class="stsec"><h3>① 어디로 가요?</h3>
       <div class="cities" role="group" aria-label="여행지">${CITIES.map(c => `<button class="chip" data-city="${esc(c.name)}" aria-pressed="false">${esc(c.name)}</button>`).join('')}
         <button class="chip" data-city="${CUSTOM}" aria-pressed="false">+ 직접 입력</button></div>
@@ -40,9 +72,13 @@ export function openStart(canCancel: boolean): void {
     <section class="stsec"><h3>③ 여행 이름</h3>
       <input id="sTitle" maxlength="30" placeholder="여행지와 날짜를 고르면 자동으로 채워져요" aria-label="여행 이름">
     </section>
-    <button class="btn big" data-s="go" id="sGo" disabled>여행 시작하기</button>
-    <button class="linkbtn" data-s="sample">예시 일정 구경하기 (타이베이 3박 4일) ›</button>
+    <div class="row"><button class="btn big" data-s="go" id="sGo" disabled>여행 시작하기</button>
+    <button class="btn big ghost" data-s="editcancel" id="sEditCancel" hidden>수정 취소</button></div>
+    </div>
+    <div class="stlinks"><button class="linkbtn" data-s="sample">예시 일정 구경하기 (타이베이 3박 4일) ›</button>
+    <button class="linkbtn" data-s="import">백업에서 불러오기 ›</button></div>
   </div></div>`;
+  renderTrips();
   update();
   window.scrollTo(0, 0);
 }
@@ -80,10 +116,55 @@ function update(): void {
   $<HTMLButtonElement>('#sGo').disabled = !(ok && destName() && f.title.trim());
 }
 
+/** 목록의 "수정"을 누르면: 아래 칸에 그 여행의 여행지·날짜·이름을 채우고 수정 모드로 바꾼다 */
+function startEdit(id: string): void {
+  const t = getTrip(id);
+  if (!t) return;
+  const name = t.dest?.name ?? '';
+  const c = CITIES.find(x => x.name === name);
+  f = {
+    city: c ? c.name : null, custom: !c, customName: c ? '' : name,
+    start: t.start, end: addDays(t.start, t.days.length - 1),
+    title: t.title, titleEdited: !t.autoTitle, editId: id,
+  };
+  inp('sCustom').value = f.customName;
+  inp('sStart').value = f.start;
+  inp('sEnd').value = f.end;
+  inp('sTitle').value = f.title;
+  $('#sNewH').textContent = `‘${t.title}’ 수정`;
+  $('#sGo').textContent = '수정 완료';
+  $('#sEditCancel').hidden = false;
+  $('#sNew').hidden = false;
+  document.querySelector('#sExpand')?.remove();
+  el().querySelectorAll('.tcard').forEach(x => x.classList.toggle('editing', !!x.querySelector(`[data-edit="${CSS.escape(id)}"]`)));
+  update();
+  $('#sNew').scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
+
+/** 수정 모드를 끝내고 빈 "새 여행 만들기" 칸으로 되돌린다 */
+export function endEdit(): void {
+  if (!f?.editId) return;
+  f = { city: null, custom: false, customName: '', start: '', end: '', title: '', titleEdited: false, editId: null };
+  ['sCustom', 'sStart', 'sEnd', 'sTitle'].forEach(id => { inp(id).value = ''; });
+  $('#sNewH').textContent = '새 여행 만들기';
+  $('#sGo').textContent = '여행 시작하기';
+  $('#sEditCancel').hidden = true;
+  el().querySelectorAll('.tcard.editing').forEach(x => x.classList.remove('editing'));
+  update();
+}
+
 function create(): void {
   const n = dayCount();
   if (!n || n < 1 || n > MAX_DAYS || !destName()) return;
   const c = f.custom ? null : CITIES.find(x => x.name === f.city);
+  if (f.editId) {
+    cb.onEdit(f.editId, {
+      title: f.title.trim().slice(0, 30), start: f.start, days: n,
+      dest: c ? { name: c.name, lat: c.lat, lng: c.lng } : { name: destName().slice(0, 30) },
+      autoTitle: !f.titleEdited,
+    });
+    return;
+  }
   cb.onCreate({
     title: f.title.trim().slice(0, 30),
     start: f.start,
@@ -107,19 +188,34 @@ export function initStart(callbacks: Callbacks): void {
       else { f.custom = false; f.city = city.dataset.city ?? null; update(); }
       return;
     }
+    const open = t.closest<HTMLElement>('[data-open]');
+    if (open) { cb.onOpen(open.dataset.open ?? ''); return; }
+    const del = t.closest<HTMLElement>('[data-del]');
+    if (del) { cb.onDelete(del.dataset.del ?? ''); return; }
+    const edit = t.closest<HTMLElement>('[data-edit]');
+    if (edit) { startEdit(edit.dataset.edit ?? ''); return; }
     const b = t.closest<HTMLButtonElement>('[data-s]');
     if (!b || b.disabled) return;
     if (b.dataset.s === 'go') create();
     else if (b.dataset.s === 'sample') cb.onSample();
     else if (b.dataset.s === 'cancel') cb.onCancel();
+    else if (b.dataset.s === 'expand') { $('#sNew').hidden = false; b.remove(); }
+    else if (b.dataset.s === 'import') cb.onImport();
+    else if (b.dataset.s === 'editcancel') endEdit();
   });
   s.addEventListener('input', ev => {
     const t = ev.target as HTMLInputElement;
     if (t.id === 'sCustom') f.customName = t.value;
     else if (t.id === 'sStart') {
+      const prev = f.start;
       f.start = t.value;
-      // 도착일이 비어 있거나 출발일보다 앞이면 출발일과 같게 맞춰 준다 (달력을 다시 넘기지 않게)
-      if (f.start && (!f.end || f.end < f.start)) { f.end = f.start; inp('sEnd').value = f.end; }
+      if (f.editId && prev && f.end && f.start) {
+        // 수정 중에는 출발일을 옮기면 여행 길이는 그대로 두고 도착일도 같이 옮긴다
+        f.end = addDays(f.end, daysBetween(prev, f.start)); inp('sEnd').value = f.end;
+      } else if (f.start && (!f.end || f.end < f.start)) {
+        // 도착일이 비어 있거나 출발일보다 앞이면 출발일과 같게 맞춰 준다 (달력을 다시 넘기지 않게)
+        f.end = f.start; inp('sEnd').value = f.end;
+      }
     }
     else if (t.id === 'sEnd') f.end = t.value;
     else if (t.id === 'sTitle') { f.title = t.value; f.titleEdited = t.value.trim() !== ''; }

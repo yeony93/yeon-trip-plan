@@ -119,20 +119,172 @@ export function norm(o: any): Trip | null {
   return t;
 }
 
-function loadSaved(): Trip | null {
-  try { return norm(JSON.parse(localStorage.getItem(KEY) ?? 'null')); } catch { return null; }
+// ---- 여러 여행 저장 (PRD 7장 "여러 여행 저장") ----
+
+const STORE_KEY = 'trip-planner-trips-v1';
+export const MAX_TRIPS = 50;
+type StoredTrip = Trip & { id: string; updatedAt: number };
+interface Store { v: 1; current: string | null; trips: Record<string, StoredTrip> }
+
+/** 저장 공간에 쓰기. 실패하면(공간 부족 등) false */
+function writeStore(st: Store): boolean {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(st)); return true; } catch { return false; }
 }
 
-const saved = loadSaved();
-/** 내가 만든 여행이 없으면(처음 실행, 또는 손대지 않은 예시만 구경한 상태) → 시작 화면을 먼저 띄운다 */
-export const firstRun = !saved || !!saved.isSample;
+function loadStore(): Store {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORE_KEY) ?? 'null');
+    if (raw && raw.trips && typeof raw.trips === 'object') {
+      const trips: Record<string, StoredTrip> = {};
+      for (const [id, t] of Object.entries(raw.trips)) {
+        const n = norm(t);
+        if (n) trips[id] = { ...n, id, updatedAt: +(t as StoredTrip).updatedAt || 0 };
+      }
+      return { v: 1, current: typeof raw.current === 'string' && trips[raw.current] ? raw.current : null, trips };
+    }
+  } catch { /* 아래에서 새로 만든다 */ }
+  // 새 목록이 없으면: 예전 저장 칸(여행 1개)에 내가 만든 여행이 있으면 옮겨 담는다
+  const st: Store = { v: 1, current: null, trips: {} };
+  let old: Trip | null = null;
+  try { old = norm(JSON.parse(localStorage.getItem(KEY) ?? 'null')); } catch { /* 없음 */ }
+  if (old && !old.isSample) {
+    const id = uid();
+    st.trips[id] = { ...old, id, updatedAt: Date.now() };
+    st.current = id;
+    // 옮겨 담기에 성공했을 때만 예전 칸을 지운다
+    if (writeStore(st)) { try { localStorage.removeItem(KEY); } catch { /* 무시 */ } }
+  }
+  return st;
+}
 
-/** 지금 여행 데이터. 다른 파일에서는 읽기만 하고, 통째로 바꿀 때는 setTrip을 쓴다. */
-export let S: Trip = !firstRun && saved
-  ? saved
-  // 시작 화면에서 여행을 만들기 전까지 쓰는 빈 자리
+const store = loadStore();
+let curId: string | null = store.current; // 지금 보고 있는 여행의 id (예시 구경 중이거나 아직 저장 전이면 null)
+
+/** 내가 만든 여행이 열려 있지 않으면(처음 실행, 예시만 구경한 상태, 마지막 여행을 지운 경우) → 시작 화면을 먼저 띄운다 */
+export const firstRun = !curId;
+
+/** 지금 여행 데이터. 다른 파일에서는 읽기만 하고, 통째로 바꿀 때는 아래 함수들을 쓴다. */
+export let S: Trip = curId
+  ? norm(store.trips[curId])!
+  // 시작 화면에서 여행을 고르기 전까지 쓰는 빈 자리
   : { title: '', start: today(), places: [], days: [[]], st: ['09:00'] };
+
+/** 되돌리기로 이전 상태를 다시 넣을 때 (같은 여행 안에서만) */
 export function setTrip(n: Trip): void { S = n; }
+
+/** 새 여행으로 바꾼다. 처음 commit()할 때 목록에 저장된다. 예시(isSample)는 손대기 전까지 저장하지 않는다 */
+export function newTrip(t: Trip): void {
+  S = t;
+  curId = null;
+  hist.length = 0;
+  store.current = null;
+  writeStore(store);
+}
+
+/** 목록의 여행을 연다 */
+export function openTrip(id: string): boolean {
+  const t = store.trips[id];
+  if (!t) return false;
+  S = norm(t)!;
+  curId = id;
+  hist.length = 0;
+  store.current = id;
+  writeStore(store);
+  return true;
+}
+
+export const curTripId = () => curId;
+export const tripCount = () => Object.keys(store.trips).length;
+
+/** 여행을 지운다. 되돌리기에 쓸 수 있도록 지운 여행을 돌려준다 */
+export function deleteTrip(id: string): StoredTrip | null {
+  const t = store.trips[id];
+  if (!t) return null;
+  delete store.trips[id];
+  if (store.current === id) store.current = null;
+  if (curId === id) { curId = null; hist.length = 0; }
+  writeStore(store);
+  return t;
+}
+/** 지운(또는 고치기 전) 여행을 되살린다. 보고 있는 여행이면 화면 데이터도 같이 되돌린다 */
+export function restoreTrip(t: StoredTrip): void {
+  store.trips[t.id] = t;
+  if (t.id === curId) { S = norm(t)!; hist.length = 0; }
+  writeStore(store);
+}
+
+/** 여행 하나의 데이터 (보고 있는 여행이면 화면의 최신 데이터) */
+export function getTrip(id: string): Trip | null {
+  if (id === curId) return S;
+  return store.trips[id] ? norm(store.trips[id]) : null;
+}
+
+/**
+ * 목록에서 여행 정보를 고친다 (여행지·날짜·이름).
+ * 되돌리기에 쓸 수 있도록 고치기 전 상태를 돌려준다.
+ */
+export function editTrip(id: string, fn: (t: Trip) => void): StoredTrip | null {
+  const prev = store.trips[id];
+  if (!prev) return null;
+  const before: StoredTrip = JSON.parse(JSON.stringify(prev));
+  if (id === curId) {
+    fn(S);
+    if (S.autoTitle) S.title = tripTitle(S.dest?.name ?? '', S.days.length);
+    hist.length = 0; // 날짜 구조가 바뀌었으니 일정 되돌리기 기록은 비운다
+    save();
+  } else {
+    const t = norm(prev)!;
+    fn(t);
+    if (t.autoTitle) t.title = tripTitle(t.dest?.name ?? '', t.days.length);
+    store.trips[id] = { ...t, id, updatedAt: Date.now() };
+    if (!writeStore(store)) { store.trips[id] = prev; saveFailCb(); return null; }
+  }
+  return before;
+}
+
+/** 일수를 n일로 맞춘다. 줄이면 뒤쪽 날의 일정이 빠지고(장소는 남음), 늘리면 빈 날이 생긴다 */
+export function resizeDays(t: Trip, n: number): void {
+  if (n < t.days.length) { t.days.length = n; t.st.length = n; }
+  while (t.days.length < n) { t.days.push([]); t.st.push('09:00'); }
+}
+
+/** 백업에서 불러온 여행들을 새 여행으로 목록에 추가한다. 추가한 id 목록을 돌려준다 */
+export function importTrips(list: Trip[]): string[] {
+  const ids: string[] = [];
+  for (const t of list) {
+    if (tripCount() >= MAX_TRIPS) break;
+    const id = uid();
+    store.trips[id] = { ...t, isSample: false, id, updatedAt: Date.now() };
+    ids.push(id);
+  }
+  if (ids.length && !writeStore(store)) { ids.forEach(id => delete store.trips[id]); return []; }
+  return ids;
+}
+
+/** 여행 하나의 백업 형식 (예전 형식과 같다: id, updatedAt 없이) */
+const plain = (t: Trip): Trip => { const { id: _i, updatedAt: _u, ...rest } = t as StoredTrip; return rest; };
+export const backupOne = () => JSON.stringify(plain(S));
+export const backupAll = () => JSON.stringify({ trips: Object.values(store.trips).map(plain) });
+
+export type TripStatus = { kind: 'now' | 'soon' | 'past'; label: string };
+/** 여행 상태: 여행 중 · N일차 / D-day / D-N / 지난 여행 */
+export function tripStatus(start: string, days: number): TripStatus {
+  const t = today(), end = addDays(start, days - 1);
+  if (t < start) return { kind: 'soon', label: `D-${daysBetween(t, start)}` };
+  if (t === start) return { kind: 'now', label: 'D-day' };
+  if (t <= end) return { kind: 'now', label: `여행 중 · ${daysBetween(start, t) + 1}일차` };
+  return { kind: 'past', label: '지난 여행' };
+}
+
+export interface TripSummary { id: string; title: string; start: string; days: number; places: number; status: TripStatus }
+/** 목록 순서: 여행 중 → 다가오는 여행(가까운 순) → 지난 여행(최근에 끝난 순) */
+export function listTrips(): TripSummary[] {
+  const order = { now: 0, soon: 1, past: 2 };
+  return Object.values(store.trips)
+    .map(t => ({ id: t.id, title: t.title, start: t.start, days: t.days.length, places: t.places.length, status: tripStatus(t.start, t.days.length) }))
+    .sort((a, b) => order[a.status.kind] - order[b.status.kind]
+      || (a.status.kind === 'past' ? addDays(b.start, b.days - 1).localeCompare(addDays(a.start, a.days - 1)) : a.start.localeCompare(b.start)));
+}
 
 /** 화면 상태 (저장하지 않음) */
 export const ui = {
@@ -146,7 +298,22 @@ export const ui = {
 };
 
 export const hist: string[] = [];
-export function save(): void { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* 저장 공간 문제는 무시 */ } }
+
+let saveFailCb: () => void = () => {};
+export function onSaveFail(fn: () => void): void { saveFailCb = fn; }
+
+/** 지금 여행을 목록에 저장한다. 손대지 않은 예시는 저장하지 않는다 */
+export function save(): void {
+  if (S.isSample) return;
+  if (!curId) curId = uid(); // 처음 저장하는 여행이면 목록에 새로 넣는다
+  const prev = store.trips[curId];
+  store.trips[curId] = { ...S, id: curId, updatedAt: Date.now() };
+  store.current = curId;
+  if (!writeStore(store)) {
+    if (prev) store.trips[curId] = prev; else delete store.trips[curId];
+    saveFailCb();
+  }
+}
 export function snap(): void { hist.push(JSON.stringify(S)); if (hist.length > 40) hist.shift(); }
 
 let renderFn: () => void = () => {};

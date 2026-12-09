@@ -17,8 +17,7 @@
     <div>
       <input id="title" class="title" aria-label="여행 이름" maxlength="30">
       <div class="meta">
-        <label>출발일 <input type="date" id="start"></label>
-        <label>도착일 <input type="date" id="end"></label>
+        <b class="dates" id="dates"></b>
         <span id="stat"></span>
         <small id="sampleNote">예시로 타이베이 일정을 넣어뒀어요</small>
       </div>
@@ -28,6 +27,7 @@
         <button data-a="mode" data-m="plan">일정 짜기</button>
         <button data-a="mode" data-m="go">여행 중</button>
       </div>
+      <button class="hb" data-a="trips">내 여행</button>
       <button class="hb" data-a="undo" id="undoB">되돌리기</button>
       <button class="hb" data-a="backup">백업</button>
     </div>
@@ -73,29 +73,20 @@
   </section>
 </main>
 
-<div class="toast" id="toast" role="status" aria-live="polite"><span id="toastT"></span><button id="toastU" data-a="undo" hidden>되돌리기</button></div>
+<div class="toast" id="toast" role="status" aria-live="polite"><span id="toastT"></span><button id="toastU" hidden>되돌리기</button></div>
 
 <div class="ov" id="ov" hidden>
   <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT">
     <h3 id="dlgT">백업과 불러오기</h3>
-    <p>일정은 이 브라우저에만 저장돼요. 아래 내용을 복사해 두면 다른 기기나 브라우저에서 붙여넣어 그대로 불러올 수 있어요.</p>
+    <p>일정은 이 브라우저에만 저장돼요. 아래 내용을 복사해 두면 다른 기기나 브라우저에서 붙여넣어 그대로 불러올 수 있어요. 불러온 여행은 지금 여행을 덮어쓰지 않고 ‘내 여행’에 새로 추가돼요.</p>
     <textarea id="bk" rows="8" aria-label="백업 내용"></textarea>
     <div class="row">
-      <button class="btn" data-a="copy">복사</button>
-      <button class="btn ghost" data-a="load">붙여넣은 내용 불러오기</button>
+      <button class="btn" data-a="copy">이 여행 복사</button>
+      <button class="btn ghost" data-a="copyall">모든 여행 복사</button>
     </div>
     <div class="row">
-      <button class="btn ghost" data-a="newtrip">새 여행 만들기</button>
-      <button class="btn ghost" data-a="sample">예시 일정 다시 넣기</button>
+      <button class="btn ghost" data-a="load">붙여넣은 내용 불러오기</button>
       <button class="btn ghost" data-a="close">닫기</button>
-    </div>
-    <div class="warn" id="newWarn" hidden>
-      <b>지금 일정은 사라져요. 필요하면 백업부터 해 두세요.</b>
-      <div class="row">
-        <button class="btn" data-a="newcopy">복사하고 계속</button>
-        <button class="btn ghost" data-a="newgo">그냥 계속</button>
-        <button class="btn ghost" data-a="newno">취소</button>
-      </div>
     </div>
   </div>
 </div>

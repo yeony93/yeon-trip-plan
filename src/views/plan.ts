@@ -11,8 +11,7 @@ export function renderPlan(): void {
   let h = `<div class="dayhead"><div><h2>${di + 1}일차</h2><p>${dLong(di)} · ${d.length}곳 · 이동 ${pathKm(d).toFixed(1)}km</p></div>
   <div class="acts"><label class="st">출발<input type="time" data-f="st" value="${esc(S.st[di])}"></label>
   ${d.length > 2 ? `<button class="btn" data-a="opt">동선 최적화</button>` : ''}
-  ${d.length > 1 ? `<a class="btn ghost" href="${dayUrl(d)}" target="_blank" rel="noopener">구글맵 경로</a>` : ''}
-  ${S.days.length > 1 ? `<button class="btn ghost danger" data-a="delday">이 날 삭제</button>` : ''}</div></div>`;
+  ${d.length > 1 ? `<a class="btn ghost" href="${dayUrl(d)}" target="_blank" rel="noopener">구글맵 경로</a>` : ''}</div></div>`;
   if (!d.length) h += `<div class="empty">아직 이 날 일정이 없어요.<br>아래 저장한 장소에서 <b>+ ${di + 1}일차</b>를 눌러 담아보세요.</div>`;
   else {
     h += '<ol class="stops" id="stops">';

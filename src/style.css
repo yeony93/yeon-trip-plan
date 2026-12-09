@@ -159,3 +159,26 @@ body.starting .top,body.starting .app{display:none}
 .linkbtn{justify-self:center;min-height:44px;padding:0 8px;background:none;border:0;color:var(--mute);font-size:14px;text-decoration:underline;cursor:pointer}
 .warn{background:var(--panel);border-radius:14px;padding:14px;display:grid;gap:10px}
 @media(max-width:600px){.startscr{padding-block:16px 40px}.startcard{padding:22px 16px;gap:24px}}
+/* 내 여행 목록 */
+.stsec h3 small{font:500 14px 'Noto Sans KR',sans-serif;color:var(--mute);margin-left:4px}
+.tlist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.tcard{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px;border:1.5px solid var(--line);border-radius:16px;background:var(--bg);padding-right:4px}
+.tcard.cur{border-color:var(--pri)}
+.tcard.past{background:var(--panel)}.tcard.past .tmain{opacity:.7}
+.tmain{display:grid;gap:2px;justify-items:start;text-align:left;background:none;border:0;padding:12px 14px;min-height:64px;cursor:pointer;border-radius:16px}
+.tmain:hover b{text-decoration:underline}
+.tmain b{font-size:17px;overflow-wrap:anywhere}
+.tmain small{font-size:13px;color:var(--mute)}
+.tbadge{font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;margin-bottom:2px}
+.tbadge.now{background:var(--sun);color:#1b1a10}
+.tbadge.soon{background:var(--pri);color:var(--pri-ink)}
+.tbadge.past{background:var(--line);color:var(--mute)}
+.stnew{display:grid;gap:28px}
+.stnewh{font-size:26px;padding-top:4px;border-top:1px dashed var(--line);padding-top:24px}
+#sTrips[hidden]+#sExpand,#sTrips[hidden]~.stnew .stnewh{border-top:0;padding-top:0}.stlinks{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 16px}.nw{white-space:nowrap}
+/* 여행 페이지 상단 날짜(글자만), 내 여행 카드의 수정 버튼 */
+.meta .dates{font-size:16px;font-weight:700}
+.tact{display:flex;align-items:center;gap:2px}
+.tedit{min-height:44px;padding:0 12px;border:0;border-radius:12px;background:transparent;color:var(--pri);font-weight:700;font-size:14px;cursor:pointer}
+.tedit:hover{background:var(--panel)}
+.tcard.editing{border-color:var(--sun);box-shadow:0 0 0 2px var(--sun) inset}
