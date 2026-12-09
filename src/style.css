@@ -1,7 +1,8 @@
-:root{color-scheme:light dark;
---bg:light-dark(#ffffff,#0f1126);--panel:light-dark(#f3f4fb,#181b38);--ink:light-dark(#15172e,#eceefe);
---mute:light-dark(#5b5f7a,#a5a9c8);--line:light-dark(#e1e3ef,#2c3058);--pri:light-dark(#26298a,#9094ff);
---pri-ink:light-dark(#ffffff,#0f1126);--sun:#ffc93c;--map:light-dark(#eef0fa,#151834);--grid:light-dark(#dde0f2,#23274c)}
+﻿:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0f1126);--panel:light-dark(#fff0f5,#181b38);--ink:light-dark(#15172e,#eceefe);
+--mute:light-dark(#5b5f7a,#a5a9c8);--line:light-dark(#f3d9e4,#2c3058);--pri:light-dark(#d63384,#f17fb5);
+--pri-ink:light-dark(#ffffff,#1a0f15);--sun:#ffc93c;--map:light-dark(#eef0fa,#151834);--grid:light-dark(#dde0f2,#23274c);
+--top:light-dark(#fff0f5,#2a1622);--top-ink:light-dark(#15172e,#fbe4ee)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -12,7 +13,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .scroll{overflow-x:auto}
 h2,h3{font-family:'Do Hyeon',sans-serif;font-weight:400;margin:0;line-height:1.1}
 
-.top{background:var(--pri);color:var(--pri-ink);padding-block:20px 22px}
+.top{background:var(--top);color:var(--top-ink);padding-block:20px 22px;border-bottom:1px solid var(--line)}
 .hrow{display:flex;flex-wrap:wrap;gap:14px 20px;align-items:flex-end;justify-content:space-between}
 .title{font:400 clamp(30px,4.2vw,44px)/1.05 'Do Hyeon',sans-serif;background:transparent;border:0;border-bottom:2px dashed transparent;padding:2px 0;width:min(100%,560px);color:inherit}
 .title:hover,.title:focus{border-bottom-color:color-mix(in srgb,currentColor 45%,transparent);outline:none}
@@ -20,36 +21,39 @@ h2,h3{font-family:'Do Hyeon',sans-serif;font-weight:400;margin:0;line-height:1.1
 .meta input{font-size:16px;min-height:40px;padding:4px 8px;border-radius:10px;border:1px solid color-mix(in srgb,currentColor 30%,transparent);background:color-mix(in srgb,currentColor 10%,transparent)}
 .meta small{opacity:.8}
 .hact{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.seg{display:inline-flex;padding:4px;border-radius:999px;background:color-mix(in srgb,currentColor 14%,transparent)}
+.seg{display:inline-flex;padding:4px;border-radius:999px;background:color-mix(in srgb,var(--pri) 12%,transparent)}
 .seg button{min-height:40px;padding:0 16px;border:0;border-radius:999px;background:transparent;font-weight:700;font-size:15px;cursor:pointer}
-.seg button.on{background:var(--sun);color:#1b1a10}
+.seg button.on{background:var(--pri);color:var(--pri-ink)}
 .hb{min-height:44px;padding:0 14px;border-radius:12px;border:1.5px solid color-mix(in srgb,currentColor 35%,transparent);background:transparent;font-weight:500;cursor:pointer}
 .hb:disabled{opacity:.4;cursor:default}
 
 .app{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);grid-template-areas:"side map";gap:28px;padding-block:24px 56px}
 .side{grid-area:side}.mapcol{grid-area:map;position:sticky;top:16px;align-self:start}
 .fig{position:relative;height:min(78vh,720px);min-height:420px;border-radius:20px;background:var(--map);border:1px solid var(--line);overflow:hidden}
-.fig>svg{position:absolute;inset:0;width:100%;height:100%;display:block}
-.fig.picking svg{cursor:crosshair}
-.mapctl{position:absolute;top:12px;right:12px;display:flex;gap:6px}
+#map{position:absolute;inset:0;background:var(--map);font:inherit}
+.fig.picking .leaflet-container,.fig.picking .leaflet-interactive{cursor:crosshair}
+.mapctl{position:absolute;top:12px;right:12px;display:flex;gap:6px;z-index:1000}
 .chip{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--bg);font-size:14px;font-weight:500;cursor:pointer;box-shadow:0 2px 8px rgb(0 0 0/.08)}
 .chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.pickbar{position:absolute;left:12px;right:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:var(--sun);color:#1b1a10;padding:8px 8px 8px 16px;border-radius:14px;font-weight:700}
+.pickbar{position:absolute;left:12px;right:12px;bottom:34px;z-index:1000;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:var(--sun);color:#1b1a10;padding:8px 8px 8px 16px;border-radius:14px;font-weight:700}
 .note{font-size:13px;color:var(--mute);margin:10px 4px 0}
 
-.gl{stroke:var(--grid);stroke-width:1}
-.seg-l{stroke:var(--pri);stroke-width:3.5;fill:none;stroke-linecap:round;opacity:.85}
-.seg-l.dn{opacity:.22}.seg-l.nx{stroke:var(--sun);stroke-width:7;opacity:1}
-.ghost circle{fill:var(--bg);stroke:var(--mute);stroke-width:1.5}
-.pin{cursor:pointer;filter:drop-shadow(0 2px 3px rgb(0 0 0/.25))}
-.pin circle,.pin rect{stroke:var(--bg);stroke-width:3}
-.pin text{fill:#fff;font:700 13px 'Noto Sans KR',sans-serif;text-anchor:middle}
-.pin.dn{opacity:.4}.pin.nx circle,.pin.nx rect{stroke:var(--sun);stroke-width:4}
-.lb{font:500 13px 'Noto Sans KR',sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--map);stroke-width:4px;stroke-linejoin:round}
-.lb.gt{font-size:12px;fill:var(--mute)}
-.pill rect{fill:var(--bg);stroke:var(--line)}.pill text{font:500 11.5px 'Noto Sans KR',sans-serif;fill:var(--mute);text-anchor:middle}
-.scl line{stroke:var(--mute);stroke-width:2}.scl text{font:500 12px 'Noto Sans KR',sans-serif;fill:var(--mute)}
-.pend circle{fill:var(--sun);stroke:#1b1a10;stroke-width:2}
+/* Leaflet 지도 위 표시들 */
+.seg-l{stroke:var(--pri);stroke-width:4;fill:none;stroke-linecap:round;opacity:.85}
+.seg-l.dn{opacity:.22}.seg-l.nx{stroke:var(--sun);stroke-width:8;opacity:1}
+.ghost-mk{fill:var(--bg);fill-opacity:1;stroke:var(--mute);stroke-width:1.5}
+.pend-mk{fill:var(--sun);fill-opacity:1;stroke:#1b1a10;stroke-width:2}
+.mk-wrap{background:none;border:0}
+.mk{box-sizing:border-box;width:100%;height:100%;display:grid;place-items:center;border-radius:14px;border:3px solid var(--bg);color:#fff;font:700 13px/1 'Noto Sans KR',sans-serif;box-shadow:0 2px 4px rgb(0 0 0/.3);cursor:pointer;white-space:nowrap}
+.mk.dn{opacity:.4}.mk.nx{border:4px solid var(--sun)}
+.leaflet-tooltip.mk-lb{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;box-shadow:0 1px 4px rgb(0 0 0/.15);padding:1px 7px;font:500 12.5px/1.5 'Noto Sans KR',sans-serif}
+.leaflet-tooltip.mk-lb::before{display:none}
+.leaflet-tooltip.mk-lb.gt{color:var(--mute);font-size:12px}
+.mapmsg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:900;background:var(--bg);color:var(--mute);padding:8px 14px;border-radius:12px;font-size:14px;pointer-events:none;text-align:center}
+.leaflet-control-attribution{font-size:11px}
+/* 다크 모드: 지도 타일을 CSS 필터로 어둡게 */
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9)}}
+:root[data-theme=dark] .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9)}
 
 .tabs{display:flex;gap:8px;padding-bottom:6px;margin-bottom:18px}
 .tab{flex:none;display:grid;min-height:52px;padding:6px 14px;border-radius:14px;border:1px solid var(--line);background:var(--bg);text-align:left;cursor:pointer;line-height:1.3}
@@ -121,7 +125,7 @@ h2,h3{font-family:'Do Hyeon',sans-serif;font-weight:400;margin:0;line-height:1.1
 .tl li.dn .chk{background:var(--pri);color:var(--pri-ink);border-color:var(--pri)}
 .t{font:400 20px/1 'Do Hyeon',sans-serif;white-space:nowrap}
 
-.toast{position:fixed;left:50%;bottom:20px;transform:translate(-50%,140%);background:var(--ink);color:var(--bg);padding:8px 8px 8px 18px;border-radius:14px;display:flex;gap:10px;align-items:center;max-width:calc(100vw - 32px);transition:transform .25s;z-index:20;font-size:15px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translate(-50%,calc(100% + 40px));background:var(--ink);color:var(--bg);padding:8px 8px 8px 18px;border-radius:14px;display:flex;gap:10px;align-items:center;max-width:calc(100vw - 32px);transition:transform .25s;z-index:20;font-size:15px}
 .toast.show{transform:translate(-50%,0)}
 .toast button{min-height:40px;padding:0 12px;border-radius:10px;border:0;background:var(--sun);color:#1b1a10;font-weight:700;cursor:pointer}
 .ov{position:fixed;inset:0;background:rgb(10 12 30/.55);display:grid;place-items:center;padding:16px;z-index:30}

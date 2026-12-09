@@ -34,11 +34,12 @@
 <main class="wrap app">
   <section class="mapcol" aria-label="동선 지도">
     <div class="fig" id="fig">
-      <svg id="map" role="img" aria-label="선택한 날의 동선 지도"></svg>
+      <div id="map" aria-label="선택한 날의 동선 지도"></div>
+      <div class="mapmsg" id="mapmsg" hidden>장소를 저장하면 여기에 동선이 그려져요</div>
       <div class="mapctl"><button class="chip" data-a="all" id="allB" aria-pressed="false">모든 장소 보기</button></div>
       <div class="pickbar" id="pickbar" hidden>지도를 눌러 새 장소 위치를 찍어주세요 <button class="chip" data-a="pick">취소</button></div>
     </div>
-    <p class="note">배경 지도 없이 장소들의 위치 관계만 그려요. 이동 시간은 직선거리로 계산한 추정치예요.</p>
+    <p class="note">이동 시간은 직선거리로 계산한 추정치예요. 실제 시간은 길찾기 버튼으로 구글맵에서 확인하세요.</p>
   </section>
 
   <section class="side">
