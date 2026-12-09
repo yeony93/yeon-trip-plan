@@ -16,6 +16,7 @@ import { initMap, drawMap } from './map.ts';
 import { renderPlan, renderSaved } from './views/plan.ts';
 import { renderGo } from './views/go.ts';
 import { renderCheck } from './views/check.ts';
+import { renderBudget, budgetClick, budgetChange, budgetKey, resetBudgetUi } from './views/budget.ts';
 import { $, toast, initToast, setDefaultUndo } from './util.ts';
 
 const inp = (s: string) => $<HTMLInputElement>(s);
@@ -38,6 +39,7 @@ function render(): void {
   const noMap = ui.mode === 'check' || ui.mode === 'budget';
   $('.mapcol').hidden = noMap;
   $('main.app').classList.toggle('nomap', noMap);
+  $('main.app').classList.toggle('wide', ui.mode === 'budget'); // 가계부는 PC에서 두 칸이라 조금 넓게
   $('#tabs').hidden = noMap;
   renderTabs();
   renderList();
@@ -52,7 +54,7 @@ function renderList(): void {
   if (ui.mode === 'plan') renderPlan();
   else if (ui.mode === 'go') renderGo();
   else if (ui.mode === 'check') renderCheck();
-  else $('#list').innerHTML = `<div class="dayhead"><div><h2>가계부</h2><p>다음 단계(5-3)에서 만들어요</p></div></div><div class="empty">가계부는 준비 중이에요.</div>`;
+  else renderBudget();
 }
 
 // ---- 체크리스트 ----
@@ -182,6 +184,7 @@ function resetUi(): void {
   ui.day = 0; ui.open = null; ui.all = false; ui.mode = 'plan'; ui.pick = false; ui.pending = null; ui.q = '';
   $('#allB').setAttribute('aria-pressed', 'false');
   inp('#q').value = '';
+  resetBudgetUi();
   updPick();
 }
 /** 새 여행 시작 (시작 화면에서 만들기, 또는 예시 구경) */
@@ -294,7 +297,8 @@ initMap(
 document.addEventListener('click', ev => {
   const b = (ev.target as Element).closest<HTMLElement>('[data-a]');
   if (!b || (b as HTMLButtonElement).disabled) return;
-  const a = b.dataset.a, k = b.dataset.k ?? '', pid = b.dataset.p ?? '';
+  const a = b.dataset.a ?? '', k = b.dataset.k ?? '', pid = b.dataset.p ?? '';
+  if (a.startsWith('b') && budgetClick(a, b)) return; // 가계부 버튼 (views/budget.ts)
   if (a === 'day') { ui.day = +(b.dataset.i ?? 0); ui.open = null; render(); }
   else if (a === 'mode') { ui.mode = isMode(b.dataset.m) ? b.dataset.m : 'plan'; ui.open = null; ui.pick = false; updPick(); render(); }
   else if (a === 'cktog') { const c = ckFind(b.dataset.c ?? ''); if (!c) return; c.done = !c.done; commit(); }
@@ -329,6 +333,7 @@ document.addEventListener('click', ev => {
 // ---- 값 바꾸기 (선택 상자, 날짜, 시간 등) ----
 document.addEventListener('change', ev => {
   const t = ev.target as HTMLInputElement, f = t.dataset.f;
+  if (ui.mode === 'budget' && budgetChange(t)) return;
   if (!f) return;
   if (f === 'st') { S.st[ui.day] = t.value || '09:00'; commit(); }
   else if (f === 'dur' || f === 'cat' || f === 'name') {
@@ -365,6 +370,7 @@ document.addEventListener('input', ev => {
 document.addEventListener('keydown', ev => {
   // 체크리스트 추가 칸에서 Enter = 추가 (한글 입력 중 조합 Enter는 무시)
   if (ev.key === 'Enter' && (ev.target as Element).id === 'ckText' && !ev.isComposing) { ev.preventDefault(); ckAdd(); return; }
+  if (ui.mode === 'budget' && budgetKey(ev)) return;
   if (ev.key !== 'Escape') return;
   if (!$('#ov').hidden) closeBk();
   else if (ui.pick) { ui.pick = false; ui.pending = null; updPick(); drawMap(); }

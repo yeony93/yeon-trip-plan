@@ -210,3 +210,89 @@ body.starting .top,body.starting .app{display:none}
 .ckadd input{flex:1 1 200px}
 .ckadd input,.ckadd select{font-size:16px;min-height:44px;padding:8px 10px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
 .ckall{color:#1a7f4b;font-weight:700}
+/* 가계부: PC는 왼쪽 지출 기록·목록 | 오른쪽 합계·환율·정산, 폰은 합계 → 환율 → 기록 → 목록 → 정산 */
+.app.nomap.wide{max-width:1180px}
+.bud{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:20px;align-items:start}
+.bcol{display:grid;gap:16px}
+.bcard{padding:18px;border-radius:20px;border:1px solid var(--line);background:var(--bg);display:grid;gap:12px}
+.bcard h3{font-size:22px}
+.bcard .bh{margin-top:8px;padding-top:14px;border-top:1px dashed var(--line)}
+.badd .btn.big{width:100%}
+.bform{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.bform .wide{grid-column:1/-1}
+.bform label,.bfield{display:grid;gap:4px;font-size:13px;color:var(--mute);font-weight:500}
+.bcard input:not([type=radio]):not([type=checkbox]),.bcard select{font-size:16px;min-height:44px;padding:8px 10px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+.tog{display:flex;padding:3px;border-radius:12px;background:var(--panel);gap:2px}
+.tog label{flex:1;display:block;cursor:pointer}
+.tog input{position:absolute;opacity:0;pointer-events:none}
+.tog span{display:grid;place-items:center;min-height:38px;border-radius:10px;font-size:15px;font-weight:700;color:var(--ink)}
+.tog input:checked+span{background:var(--pri);color:var(--pri-ink)}
+.tog input:focus-visible+span{outline:3px solid var(--sun)}
+.bsplit{display:flex;flex-wrap:wrap;gap:6px}
+.bsplit label{cursor:pointer}
+.bsplit input{position:absolute;opacity:0;pointer-events:none}
+.bsplit span{display:inline-grid;place-items:center;min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);color:var(--mute);font-size:15px;font-weight:700}
+.bsplit input:checked+span{border-color:var(--pri);color:var(--pri);background:color-mix(in srgb,var(--pri) 10%,var(--bg))}
+.bsplit input:checked+span::before{content:"✓ "}
+.bsplit input:focus-visible+span{outline:3px solid var(--sun)}
+.blist{display:grid;gap:8px}
+.bday{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:10px;flex-wrap:wrap}
+.bday h3{font-size:21px}.bday h3 small{font:500 13px 'Noto Sans KR',sans-serif;color:var(--mute);margin-left:4px}
+.bday span{font-size:14px;font-weight:700}
+.bitems{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.bit{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:4px 10px;align-items:center;padding:6px 4px 6px 10px;border-radius:14px;background:var(--panel);border:2px solid transparent}
+.bit.editing{border-color:var(--sun)}
+.bcat{font-size:12px;font-weight:700;color:#fff;background:var(--c);padding:2px 8px;border-radius:999px;white-space:nowrap}
+.bmain{display:grid}.bmain b{font-weight:700;overflow-wrap:anywhere}.bmain small,.bamt small{font-size:13px;color:var(--mute)}
+.bamt{display:grid;text-align:right;white-space:nowrap}
+.bact{display:flex;align-items:center}
+.btotal{display:grid}.btotal small{font-size:13px;color:var(--mute)}
+.btotal b{font:400 clamp(32px,4vw,40px)/1.1 'Do Hyeon',sans-serif;color:var(--pri)}
+.bkv{margin:0;display:grid;gap:4px}
+.bkv div{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.bkv dt{color:var(--mute)}.bkv dd{margin:0;font-weight:700;text-align:right}.bkv dd small{font-weight:500;color:var(--mute)}
+.bcash{display:grid;gap:2px;padding:12px 14px;border-radius:14px;background:var(--panel)}
+.bcash small{font-size:13px;color:var(--mute)}
+.bcash b{font-size:18px}
+.bcash.neg b{color:#d2402a}
+.bwarn{margin:0;font-size:13px;color:#b5541b;background:color-mix(in srgb,var(--sun) 22%,var(--bg));padding:8px 12px;border-radius:12px}
+.bbars{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.bbars li{display:grid;grid-template-columns:3em minmax(0,1fr) auto;gap:8px;align-items:center;font-size:14px}
+.bbars i{display:block;height:12px;border-radius:99px;background:var(--panel);overflow:hidden}
+.bbars s{display:block;height:100%;border-radius:99px;text-decoration:none}
+.bbars li span:last-child{font-variant-numeric:tabular-nums;color:var(--mute)}
+.bex{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.bex li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:2px 2px 2px 12px;border-radius:12px;background:var(--panel);font-weight:700}
+.bexadd{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bexadd input{flex:1 1 110px;width:auto!important}
+.bexadd span{color:var(--mute)}
+.brate{display:grid;gap:8px}
+.brate p{margin:0}
+.bratein{display:flex!important;align-items:center;gap:8px;font-size:15px!important;color:var(--ink)!important;flex-wrap:wrap}
+.bratein input{flex:1 1 100px;width:auto!important}
+.bref{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bref p{font-size:14px}
+.linkbtn.inl{min-height:32px;padding:0 4px;color:var(--pri);font-weight:700}
+.bsrc{font-size:12px;color:var(--mute)}.bsrc a{color:inherit}
+.bpeople{display:flex;flex-wrap:wrap;gap:6px}
+.bp{display:inline-flex;align-items:center;gap:2px;min-height:40px;padding:0 6px 0 14px;border-radius:999px;background:var(--panel);font-weight:700}
+.bp:not(:has(button)){padding-right:14px}
+.bp button{width:32px;height:32px;border:0;border-radius:50%;background:transparent;color:var(--mute);font-size:16px;cursor:pointer}
+.bppl,.btr{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.bppl li{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:14px}
+.bppl span{color:var(--mute)}
+.btr li{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:10px 14px;border-radius:14px;background:color-mix(in srgb,var(--sun) 30%,var(--bg))}
+.btr strong{margin-left:auto;font-size:18px}
+@media(max-width:900px){
+  .bud{display:flex;flex-direction:column;align-items:stretch;gap:16px}
+  .bcol{display:contents}
+  .bsum{order:1}.bset{order:2}.badd{order:3}.blist{order:4}.bsettle{order:5}
+}
+@media(max-width:600px){
+  .bcard{padding:14px}
+  .bit{grid-template-columns:minmax(0,1fr) auto;padding-left:10px}
+  .bit .bcat{grid-column:1/-1;justify-self:start}
+  .bit .bact{grid-column:1/-1;justify-content:flex-end;margin-top:-6px}
+}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .bwarn{color:#ffcf8a}}
+:root[data-theme=dark] .bwarn{color:#ffcf8a}

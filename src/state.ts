@@ -1,5 +1,9 @@
 // 여행 데이터(Trip), 화면 상태, 저장, 되돌리기, 백업 데이터 검사(norm)
 
+import { normBudget, defaultBudget } from './budget.ts';
+import type { Budget, Expense } from './budget.ts';
+import { curForDest } from './cities.ts';
+
 export type Category = 'stay' | 'sight' | 'food' | 'cafe' | 'shop' | 'etc';
 
 export interface Place {
@@ -25,7 +29,11 @@ export interface Trip {
   dest?: { name: string; lat?: number; lng?: number }; // 여행지. 좌표는 인기 도시 목록에서 골랐을 때만
   autoTitle?: boolean; // true면 날짜가 바뀔 때 제목의 "N박 N일"도 같이 바꾼다
   checklist?: CheckItem[]; // 준비물·할 일 (v0.5). 예전 여행에는 없다
+  budget?: Budget; // 가계부 (v0.5). 없으면 가계부를 처음 고칠 때 만든다
 }
+
+/** 지금 여행의 가계부. 없으면 여행지 통화로 빈 가계부를 만든다 (고치면 commit 때 저장됨) */
+export const budgetOf = (t: Trip): Budget => t.budget ??= defaultBudget(curForDest(t.dest?.name));
 
 // ---- 체크리스트 (PRD F15) ----
 // 분류(구분) 없이 한 줄 목록. 예전 데이터의 cat 값은 불러올 때 버린다
@@ -72,11 +80,30 @@ export const tripTitle = (dest: string, n: number) => `${dest ? dest + ' ' : ''}
 
 const P = (id: string, name: string, cat: Category, lat: number, lng: number, dur: number, memo = ''): Place =>
   ({ id, name, cat, lat, lng, dur, memo });
+let xn = 0;
+const X = (day: number, title: string, amount: number, cat: Expense['cat'], payer: number, o: Partial<Expense> = {}): Expense =>
+  ({ id: 'x' + xn++, day, title, amount, krw: day < 0, cat, payer, split: [], ...(day < 0 ? {} : { pay: 'cash' as const }), ...o });
 
 export const SAMPLE = () => ({
   title: '타이베이 3박 4일', start: '2026-12-18', isSample: true, st: ['14:00', '09:30', '08:30', '09:00'],
   dest: { name: '타이베이', lat: 25.0418, lng: 121.5360 }, autoTitle: true,
   checklist: defaultChecklist([0, 1, 2, 5, 6, 10]), // 여권·항공권·숙소·충전기·보조배터리·옷은 챙긴 상태
+  // 가계부 예시: 둘이서 30,000 TWD를 1,296,000원에 환전 (1 TWD = 43.2원)
+  budget: {
+    cur: 'TWD', exchanges: [{ local: 30000, krw: 1296000 }], rate: 0, people: ['나', '민지'],
+    items: [
+      X(-1, '타이베이 왕복 항공권 2명', 600000, 'air', 0),
+      X(-1, '시먼딩 숙소 3박', 300000, 'stay', 1),
+      X(0, 'MRT 이지카드 충전 2장', 1000, 'move', 0),
+      X(0, '아종면선 곱창국수', 150, 'food', 0, { placeId: 'p3' }),
+      X(0, '닝샤 야시장 간식', 480, 'food', 1, { placeId: 'p4' }),
+      X(1, '딘타이펑', 1250, 'food', 1, { placeId: 'p6' }),
+      X(1, '망고빙수', 360, 'food', 0, { placeId: 'p7' }),
+      X(1, '타이베이 101 전망대', 1200, 'sight', 0, { placeId: 'p8', pay: 'card' }),
+      X(2, '예류·스펀·지우펀 택시 투어', 4000, 'move', 1),
+      X(3, '써니힐스 펑리수 선물', 1700, 'shop', 0, { placeId: 'p14', pay: 'card' }),
+    ],
+  },
   places: [
     P('h', '시먼딩 숙소', 'stay', 25.0421, 121.5070, 0, '체크인 15:00, 짐 먼저 맡기기'),
     P('p1', '룽산사', 'sight', 25.0372, 121.4999, 40, '향은 입구에서 무료로 나눠줌'),
@@ -139,6 +166,8 @@ export function norm(o: any): Trip | null {
       .slice(0, 200)
       .map((c: any): CheckItem => ({ id: String(c.id || uid()), text: c.text.trim().slice(0, 80), done: !!c.done }));
   }
+  // 가계부 (v0.5). 없으면 넣지 않는다 → 가계부를 처음 고칠 때 만든다
+  if (o.budget && typeof o.budget === 'object') t.budget = normBudget(o.budget, curForDest(t.dest?.name));
   return t;
 }
 
