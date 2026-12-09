@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<title>여행 일정 플래너</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+</head>
+<body>
+<header class="top">
+  <div class="wrap hrow">
+    <div>
+      <input id="title" class="title" aria-label="여행 이름" maxlength="30">
+      <div class="meta">
+        <label>출발일 <input type="date" id="start"></label>
+        <span id="stat"></span>
+        <small id="sampleNote">예시로 타이베이 일정을 넣어뒀어요</small>
+      </div>
+    </div>
+    <div class="hact">
+      <div class="seg" role="group" aria-label="모드 선택">
+        <button data-a="mode" data-m="plan">일정 짜기</button>
+        <button data-a="mode" data-m="go">여행 중</button>
+      </div>
+      <button class="hb" data-a="undo" id="undoB">되돌리기</button>
+      <button class="hb" data-a="backup">백업</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap app">
+  <section class="mapcol" aria-label="동선 지도">
+    <div class="fig" id="fig">
+      <svg id="map" role="img" aria-label="선택한 날의 동선 지도"></svg>
+      <div class="mapctl"><button class="chip" data-a="all" id="allB" aria-pressed="false">모든 장소 보기</button></div>
+      <div class="pickbar" id="pickbar" hidden>지도를 눌러 새 장소 위치를 찍어주세요 <button class="chip" data-a="pick">취소</button></div>
+    </div>
+    <p class="note">배경 지도 없이 장소들의 위치 관계만 그려요. 이동 시간은 직선거리로 계산한 추정치예요.</p>
+  </section>
+
+  <section class="side">
+    <nav class="tabs scroll" id="tabs" aria-label="날짜"></nav>
+    <div id="list"></div>
+    <div id="planOnly">
+      <section class="card">
+        <div class="ch"><h3 id="svT">저장한 장소</h3><input id="q" type="search" placeholder="장소 검색" aria-label="저장한 장소 검색"></div>
+        <ul class="svl" id="svL"></ul>
+      </section>
+      <section class="card">
+        <h3>새 장소 저장</h3>
+        <div class="form">
+          <label>장소 이름<input id="fName" placeholder="예: 융캉제" maxlength="60"></label>
+          <div class="row">
+            <label>분류<select id="fCat"></select></label>
+            <label style="flex:2 1 220px">위치<input id="fLoc" placeholder="구글맵 링크 또는 25.0340, 121.5645"></label>
+          </div>
+          <div class="row">
+            <button class="btn ghost" data-a="pick" id="pickB">지도에서 찍기</button>
+            <label class="cb"><input type="checkbox" id="fToDay" checked> 지금 보는 날 일정에 바로 넣기</label>
+          </div>
+          <p class="hint">구글맵에서 장소를 연 뒤 주소창 링크를 붙여넣으면 위치를 읽어와요.</p>
+          <div class="row"><button class="btn" data-a="addp">장소 저장</button></div>
+        </div>
+      </section>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"><span id="toastT"></span><button id="toastU" data-a="undo" hidden>되돌리기</button></div>
+
+<div class="ov" id="ov" hidden>
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT">
+    <h3 id="dlgT">백업과 불러오기</h3>
+    <p>일정은 이 브라우저에만 저장돼요. 아래 내용을 복사해 두면 다른 기기나 브라우저에서 붙여넣어 그대로 불러올 수 있어요.</p>
+    <textarea id="bk" rows="8" aria-label="백업 내용"></textarea>
+    <div class="row">
+      <button class="btn" data-a="copy">복사</button>
+      <button class="btn ghost" data-a="load">붙여넣은 내용 불러오기</button>
+    </div>
+    <div class="row">
+      <button class="btn ghost" data-a="blank">빈 여행 새로 시작</button>
+      <button class="btn ghost" data-a="sample">예시 일정 다시 넣기</button>
+      <button class="btn ghost" data-a="close">닫기</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
