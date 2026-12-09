@@ -143,6 +143,15 @@ body.starting .top,body.starting .app{display:none}
 .startscr{min-height:100vh;background:var(--top);padding-block:40px 56px}
 .startcard{max-width:640px;margin:0 auto;background:var(--bg);border:1px solid var(--line);border-radius:24px;padding:28px 24px;display:grid;gap:28px;box-shadow:0 8px 30px rgb(214 51 132/.08)}
 .sthead{display:flex;gap:12px;justify-content:space-between;align-items:flex-start}
+/* YEON 글자 로고: 밝을 때 자두색 글자 + 로즈 핑크, 어두울 때 연분홍 글자 + 밝은 핑크 */
+.logo{display:block;width:min(220px,60vw);height:auto;margin:0 0 14px -6px;
+  --lg-ink:light-dark(#5a1f43,#FFF0F5);--lg-acc:light-dark(#e0457b,#ff7aa8);--lg-line:light-dark(#f2c6d8,#7a3a62)}
+.logo .lg-ink{stroke:var(--lg-ink)}
+.logo .lg-acc{fill:var(--lg-acc)}
+.logo .lg-bg{fill:var(--bg)}
+.logo .lg-line{stroke:var(--lg-line)}
+.logo .lg-dot{fill:var(--lg-ink)}
+.logo .lg-end{stroke:var(--lg-ink)}
 .sthead h1{font:400 clamp(30px,6vw,40px)/1.1 'Do Hyeon',sans-serif;margin:0}
 .sthead p{margin:6px 0 0;color:var(--mute)}
 .stsec h3{font-size:22px;margin-bottom:12px}

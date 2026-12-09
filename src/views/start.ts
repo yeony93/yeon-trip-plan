@@ -5,6 +5,20 @@ import { MAX_DAYS, daysBetween, nightsTxt, tripTitle, addDays, listTrips, curTri
 import type { Trip } from '../state.ts';
 import { $, esc } from '../util.ts';
 
+/** YEON 글자 로고 (로고 최종안: 글자 위 비행 궤적, O는 위치 핀, 아래는 일정 타임라인). 색은 CSS(.logo)에서 다크 모드에 맞춘다 */
+const LOGO = `<svg class="logo" viewBox="0 0 420 230" role="img" aria-label="YEON">
+  <path d="M20 62 Q200 -18 372 28" class="lg-ink" stroke-width="5" stroke-linecap="round" stroke-dasharray="0.1 11" fill="none"/>
+  <g transform="translate(388 32) rotate(105) scale(1.35) translate(-12 -12)"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z" class="lg-acc"/></g>
+  <g class="lg-ink" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M31 80 L66 123 L101 80 M66 123 L66 178"/><path d="M186 80 L128 80 L128 178 L186 178 M128 129 L176 129"/><path d="M322 178 L322 80 L377 178 L377 80"/>
+  </g>
+  <path d="M247 77C227.7 77 212 92.7 212 112c0 30 35 69 35 69s35-39 35-69C282 92.7 266.3 77 247 77z" class="lg-acc"/>
+  <circle cx="247" cy="112" r="13" class="lg-bg"/>
+  <path d="M66 212 L349.5 212" class="lg-line" stroke-width="5" stroke-linecap="round"/>
+  <g class="lg-dot"><circle cx="66" cy="212" r="8"/><circle cx="157" cy="212" r="8"/><circle cx="247" cy="212" r="8"/></g>
+  <circle cx="349.5" cy="212" r="10" class="lg-acc lg-end" stroke-width="4"/>
+</svg>`;
+
 /** "12/18 ~ 12/21". 올해가 아니면 연도도 붙인다 */
 function fmtRange(start: string, days: number): string {
   const [sy, sm, sd] = start.split('-').map(Number), [ey, em, ed] = addDays(start, days - 1).split('-').map(Number);
@@ -53,7 +67,7 @@ export function openStart(canClose: boolean): void {
   s.hidden = false;
   const fold = listTrips().length >= 3; // 여행이 많으면 목록을 먼저 보이게 새 여행 칸은 접어 둔다
   s.innerHTML = `<div class="wrap"><div class="startcard">
-    <div class="sthead"><div><h1>여행 일정 플래너</h1><p>여행지와 날짜만 고르면 바로 시작해요</p></div>
+    <div class="sthead"><div>${LOGO}<h1>The Travel Edit</h1><p>여행지와 날짜만 고르면 바로 시작해요</p></div>
       ${canClose ? `<button class="btn ghost" data-s="cancel">닫기</button>` : ''}</div>
     <section class="stsec" id="sTrips" hidden></section>
     ${fold ? `<button class="btn ghost" data-s="expand" id="sExpand">+ 새 여행 만들기</button>` : ''}
