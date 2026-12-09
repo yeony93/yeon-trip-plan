@@ -4,7 +4,7 @@ import { normBudget, defaultBudget } from './budget.ts';
 import type { Budget, Expense } from './budget.ts';
 import { curForDest } from './cities.ts';
 
-export type Category = 'stay' | 'sight' | 'food' | 'cafe' | 'shop' | 'etc';
+export type Category = 'stay' | 'air' | 'sight' | 'food' | 'cafe' | 'shop' | 'etc';
 
 export interface Place {
   id: string;
@@ -50,14 +50,19 @@ export const defaultChecklist = (done: number[] = []): CheckItem[] =>
 
 export const MAX_DAYS = 30;
 
+/** 장소 색은 진한 핑크 하나로 통일 (숙소·공항은 반짝이 효과로 구분) */
+const PINK = '#d63384';
 export const CATS: Record<Category, { n: string; c: string }> = {
-  stay: { n: '숙소', c: '#4a4fd6' },
-  sight: { n: '관광', c: '#f0533a' },
-  food: { n: '맛집', c: '#d98e00' },
-  cafe: { n: '카페', c: '#a855d4' },
-  shop: { n: '쇼핑', c: '#1f93cc' },
-  etc: { n: '기타', c: '#6b7090' },
+  stay: { n: '숙소', c: PINK },
+  air: { n: '공항', c: PINK },
+  sight: { n: '관광', c: PINK },
+  food: { n: '맛집', c: PINK },
+  cafe: { n: '카페', c: PINK },
+  shop: { n: '쇼핑', c: PINK },
+  etc: { n: '기타', c: PINK },
 };
+/** 숙소·공항: 중요한 장소라 반짝이 효과 */
+export const isKey = (c: Category): boolean => c === 'stay' || c === 'air';
 export const DURS = [0, 15, 30, 45, 60, 90, 120, 180, 240, 360, 480];
 const WD = '일월화수목금토';
 const KEY = 'trip-planner-v1';
@@ -319,12 +324,11 @@ export const backupOne = () => JSON.stringify(plain(S));
 export const backupAll = () => JSON.stringify({ trips: Object.values(store.trips).map(plain) });
 
 export type TripStatus = { kind: 'now' | 'soon' | 'past'; label: string };
-/** 여행 상태: 여행 중 · N일차 / D-day / D-N / 지난 여행 */
+/** 여행 상태: (캐리어) N일차 / D-N / 지난 여행 — 출발 당일은 1일차 */
 export function tripStatus(start: string, days: number): TripStatus {
   const t = today(), end = addDays(start, days - 1);
   if (t < start) return { kind: 'soon', label: `D-${daysBetween(t, start)}` };
-  if (t === start) return { kind: 'now', label: 'D-day' };
-  if (t <= end) return { kind: 'now', label: `여행 중 · ${daysBetween(start, t) + 1}일차` };
+  if (t <= end) return { kind: 'now', label: `${daysBetween(start, t) + 1}일차` };
   return { kind: 'past', label: '지난 여행' };
 }
 

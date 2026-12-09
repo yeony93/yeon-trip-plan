@@ -1,6 +1,6 @@
 // 일정 짜기 화면: 날짜별 일정 목록, 상세 편집, 저장한 장소 목록
 
-import { S, ui, place, CATS, DURS, dLong, dShort } from '../state.ts';
+import { S, ui, place, CATS, isKey, DURS, dLong, dShort } from '../state.ts';
 import type { Place, DayEntry } from '../state.ts';
 import { times, fmt, durTxt, leg, pathKm } from '../route.ts';
 import { dayUrl, placeUrl } from '../links.ts';
@@ -18,7 +18,7 @@ export function renderPlan(): void {
     d.forEach((e, i) => {
       const p = place(e.p), c = CATS[p.cat], open = ui.open === e.k;
       h += `<li class="stop${open ? ' open' : ''}" data-k="${e.k}" draggable="${open ? 'false' : 'true'}">
-      <span class="time">${fmt(tm[i])}</span><span class="num" style="background:${c.c}">${i + 1}</span>
+      <span class="time">${fmt(tm[i])}</span><span class="num${isKey(p.cat) ? ' key' : ''}" style="background:${c.c}">${i + 1}</span>
       <button class="sbody" data-a="open" data-k="${e.k}" aria-expanded="${open}"><b>${esc(p.name)}</b><small>${c.n} · ${durTxt(p.dur)}</small>${p.memo && !open ? `<i>${esc(p.memo)}</i>` : ''}</button>
       <span class="mv"><button class="ic" data-a="up" data-k="${e.k}" aria-label="위로" ${i ? '' : 'disabled'}>↑</button><button class="ic" data-a="down" data-k="${e.k}" aria-label="아래로" ${i < d.length - 1 ? '' : 'disabled'}>↓</button></span>
       ${open ? detail(p, e, i, d.length) : ''}</li>`;
@@ -45,7 +45,7 @@ export function renderSaved(): void {
   const used = new Set(S.days.flat().map(e => e.p)), q = ui.q.trim().toLowerCase();
   const L = S.places.filter(p => q ? p.name.toLowerCase().includes(q) : !used.has(p.id));
   $('#svT').textContent = q ? `검색 결과 ${L.length}곳` : `일정에 아직 없는 장소 ${L.length}곳`;
-  $('#svL').innerHTML = L.length ? L.map(p => `<li class="sv"><span class="dot" style="--c:${CATS[p.cat].c}"></span><div><b>${esc(p.name)}</b><small>${CATS[p.cat].n}${used.has(p.id) ? ' · 일정에 있음' : ''}</small></div>
+  $('#svL').innerHTML = L.length ? L.map(p => `<li class="sv"><span class="dot${isKey(p.cat) ? ' key' : ''}" style="--c:${CATS[p.cat].c}"></span><div><b>${esc(p.name)}</b><small>${CATS[p.cat].n}${used.has(p.id) ? ' · 일정에 있음' : ''}</small></div>
     <button class="btn ghost" data-a="addto" data-p="${esc(p.id)}">+ ${ui.day + 1}일차</button>
     ${used.has(p.id) ? '<span></span>' : `<button class="ic" data-a="delp" data-p="${esc(p.id)}" aria-label="${esc(p.name)} 삭제">×</button>`}</li>`).join('')
     : `<li class="hint" style="padding:8px 0">${q ? '찾는 장소가 없어요.' : '저장한 장소가 모두 일정에 들어가 있어요. 아래에서 새 장소를 저장해 보세요.'}</li>`;

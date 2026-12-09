@@ -2,7 +2,7 @@
 
 import * as L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { S, ui, place, CATS } from './state.ts';
+import { S, ui, place, CATS, isKey } from './state.ts';
 import type { Place, DayEntry } from './state.ts';
 import { leg } from './route.ts';
 import { $, esc } from './util.ts';
@@ -65,7 +65,7 @@ export function drawMap(): void {
     const t = g.n.join('·'), w = Math.max(28, t.length * 8 + 14), col = CATS[g.p.cat].c;
     const icon = L.divIcon({
       className: 'mk-wrap',
-      html: `<div class="mk${go && g.dn ? ' dn' : ''}${g.nx ? ' nx' : ''}" style="background:${col}">${t}</div>`,
+      html: `<div class="mk${go && g.dn ? ' dn' : ''}${g.nx ? ' nx' : ''}${isKey(g.p.cat) ? ' key' : ''}" style="background:${col}">${t}</div>`,
       iconSize: [w, 28],
       iconAnchor: [w / 2, 14],
     });

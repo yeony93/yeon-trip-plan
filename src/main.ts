@@ -4,7 +4,7 @@ import './style.css';
 import {
   S, setTrip, ui, hist, CATS, norm, SAMPLE, uid, save, snap, commit, onRender, place, locate, dShort, firstRun, nightsTxt,
   newTrip, openTrip, deleteTrip, restoreTrip, importTrips, backupOne, backupAll, tripCount, MAX_TRIPS, onSaveFail, curTripId,
-  getTrip, editTrip, resizeDays, isMode, defaultChecklist,
+  getTrip, editTrip, resizeDays, isMode, defaultChecklist, tripStatus, daysBetween, today,
 } from './state.ts';
 import type { Category, Trip, Place } from './state.ts';
 import { initStart, openStart, closeStart, renderTrips, endEdit } from './views/start.ts';
@@ -25,12 +25,19 @@ function render(): void {
   if (ui.day >= S.days.length) ui.day = S.days.length - 1;
   const t = inp('#title');
   if (document.activeElement !== t) t.value = S.title;
+  fitTitle();
+  // 이름 옆 작은 표시: D-9 / (캐리어) 2일차 / 지난 여행 (내 여행 카드와 같은 모양)
+  const st = tripStatus(S.start, S.days.length), bd = $('#dBadge');
+  bd.textContent = st.label;
+  bd.className = 'tbadge ' + st.kind;
   // 날짜는 글자로만 보여준다 (고치는 곳은 '내 여행' 목록의 "수정")
   $('#dates').textContent = `${dShort(0)} ~ ${dShort(S.days.length - 1)}`;
   $('#stat').textContent = `${nightsTxt(S.days.length)} · 저장한 장소 ${S.places.length}곳`;
   $('#sampleNote').hidden = !S.isSample;
+  // '여행일정' 칸은 일정 짜기·여행 중 화면 둘 다 맡는다
+  const segM = ui.mode === 'go' ? 'plan' : ui.mode;
   document.querySelectorAll<HTMLButtonElement>('.seg button').forEach(b => {
-    const on = b.dataset.m === ui.mode;
+    const on = b.dataset.m === segM;
     b.classList.toggle('on', on);
     b.setAttribute('aria-pressed', String(on));
   });
@@ -47,6 +54,32 @@ function render(): void {
   if (ui.mode === 'plan') renderSaved();
   drawMap();
 }
+/** 여행 이름 칸 폭을 글자 길이에 맞춘다 (바로 옆에 D- 표시가 붙도록) */
+let measureCtx: CanvasRenderingContext2D | null = null;
+function fitTitle(): void {
+  const t = inp('#title');
+  measureCtx ??= document.createElement('canvas').getContext('2d');
+  if (!measureCtx) return;
+  const cs = getComputedStyle(t);
+  measureCtx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  const w = measureCtx.measureText(t.value || t.placeholder || '여행 이름').width;
+  t.style.width = `${Math.ceil(w) + 12}px`;
+}
+document.fonts?.ready.then(fitTitle); // 글꼴을 다 받은 뒤 한 번 더 잰다
+window.addEventListener('resize', fitTitle); // 화면 폭에 따라 글자 크기가 바뀌므로 (폰 가로·세로 돌리기 등)
+
+/**
+ * '여행일정' 칸을 열 때: 여행 기간(출발일~도착일)이면 여행 중 화면을 오늘 날짜로,
+ * 그 밖에는 일정 짜기 화면 (PRD v0.6, F9)
+ */
+function openTripView(): void {
+  const st = tripStatus(S.start, S.days.length);
+  if (st.kind === 'now') {
+    ui.mode = 'go';
+    ui.day = Math.max(0, Math.min(S.days.length - 1, daysBetween(S.start, today())));
+  } else ui.mode = 'plan';
+}
+
 function renderTabs(): void {
   $('#tabs').innerHTML = S.days.map((_, i) => `<button class="tab${i === ui.day ? ' on' : ''}" data-a="day" data-i="${i}" aria-current="${i === ui.day}"><b>${i + 1}일차</b><small>${dShort(i)}</small></button>`).join('');
 }
@@ -181,7 +214,8 @@ function loadBackup(): void {
 // ---- 시작 화면과 내 여행 목록 ----
 let hasOpen = !firstRun; // 보고 있는 여행이 있는지 (시작 화면의 "닫기"를 보여줄지)
 function resetUi(): void {
-  ui.day = 0; ui.open = null; ui.all = false; ui.mode = 'plan'; ui.pick = false; ui.pending = null; ui.q = '';
+  ui.day = 0; ui.open = null; ui.all = false; ui.pick = false; ui.pending = null; ui.q = '';
+  openTripView();
   $('#allB').setAttribute('aria-pressed', 'false');
   inp('#q').value = '';
   resetBudgetUi();
@@ -239,7 +273,10 @@ function applyEdit(id: string, info: TripInfo): void {
   if (!before) return;
   endEdit();
   renderTrips();
-  if (id === curTripId()) render(); // 보고 있는 여행이면 뒤의 일정 화면도 맞춘다
+  if (id === curTripId()) { // 보고 있는 여행이면 뒤의 일정 화면도 맞춘다 (날짜가 바뀌어 여행 기간이 됐을 수도)
+    if (ui.mode === 'plan' || ui.mode === 'go') openTripView();
+    render();
+  }
   const title = getTrip(id)?.title ?? '';
   toast(lost ? `‘${title}’ 수정했어요. 빠진 장소는 그 여행의 아래 목록에 있어요` : `‘${title}’ 수정했어요`, () => {
     restoreTrip(before);
@@ -257,6 +294,16 @@ function swap(k: string, dir: number): void {
   [d[L.i], d[j]] = [d[j], d[L.i]];
   commit();
 }
+
+// ---- 오프라인 (PRD F11): 지도 자리에 안내. 지도 타일은 저장하지 않으므로 오프라인이면 지도가 비어 있다 ----
+function updOnline(): void {
+  const off = !navigator.onLine;
+  $('#offmsg').hidden = !off;
+  $('#fig').classList.toggle('offline', off);
+}
+window.addEventListener('online', updOnline);
+window.addEventListener('offline', updOnline);
+updOnline();
 
 // ---- 시작 준비 ----
 onRender(render);
@@ -300,7 +347,11 @@ document.addEventListener('click', ev => {
   const a = b.dataset.a ?? '', k = b.dataset.k ?? '', pid = b.dataset.p ?? '';
   if (a.startsWith('b') && budgetClick(a, b)) return; // 가계부 버튼 (views/budget.ts)
   if (a === 'day') { ui.day = +(b.dataset.i ?? 0); ui.open = null; render(); }
-  else if (a === 'mode') { ui.mode = isMode(b.dataset.m) ? b.dataset.m : 'plan'; ui.open = null; ui.pick = false; updPick(); render(); }
+  else if (a === 'mode') {
+    const m = isMode(b.dataset.m) ? b.dataset.m : 'plan';
+    if (m === 'plan' || m === 'go') openTripView(); else ui.mode = m;
+    ui.open = null; ui.pick = false; updPick(); render();
+  }
   else if (a === 'cktog') { const c = ckFind(b.dataset.c ?? ''); if (!c) return; c.done = !c.done; commit(); }
   else if (a === 'ckdel') {
     const c = ckFind(b.dataset.c ?? ''); if (!c) return;
@@ -362,7 +413,7 @@ document.addEventListener('input', ev => {
   const t = ev.target as HTMLInputElement;
   if (t.dataset.f === 'memo') { const p = place(t.dataset.p ?? ''); if (p) { p.memo = t.value.slice(0, 500); S.isSample = false; save(); } }
   else if (t.id === 'q') { ui.q = t.value; renderSaved(); }
-  else if (t.id === 'title') { S.title = t.value.slice(0, 30); S.isSample = false; S.autoTitle = false; save(); } // 직접 고친 이름은 자동으로 바꾸지 않는다
+  else if (t.id === 'title') { fitTitle(); S.title = t.value.slice(0, 30); S.isSample = false; S.autoTitle = false; save(); } // 직접 고친 이름은 자동으로 바꾸지 않는다
   else if (t.id === 'fLoc') onLocChange();
   else if (t.id === 'fName') nameAuto = false; // 직접 쓴 이름은 이후 붙여넣기로 덮어쓰지 않는다
 });
@@ -424,5 +475,6 @@ document.addEventListener('drop', e => {
 });
 document.addEventListener('dragend', () => { dragK = null; clr(); });
 
+openTripView(); // 앱을 열 때도: 여행 기간이면 여행 중 화면부터
 render();
 if (firstRun) openStart(false);
