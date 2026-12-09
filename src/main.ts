@@ -1,8 +1,9 @@
 // 앱 시작: 화면 그리기, 버튼·입력·드래그 이벤트 연결
 
 import './style.css';
-import { S, setTrip, ui, hist, CATS, norm, SAMPLE, BLANK, uid, save, snap, commit, onRender, place, locate, dayDate, dShort } from './state.ts';
-import type { Category } from './state.ts';
+import { S, setTrip, ui, hist, CATS, norm, SAMPLE, uid, save, snap, commit, onRender, place, locate, dShort, firstRun, MAX_DAYS, addDays, daysBetween, nightsTxt } from './state.ts';
+import type { Category, Trip } from './state.ts';
+import { initStart, openStart, closeStart } from './views/start.ts';
 import { optimizeRoute } from './route.ts';
 import { parseLoc } from './links.ts';
 import { initMap, drawMap } from './map.ts';
@@ -17,8 +18,11 @@ function render(): void {
   const t = inp('#title');
   if (document.activeElement !== t) t.value = S.title;
   inp('#start').value = S.start;
-  const e = dayDate(S.days.length - 1), s = dayDate(0);
-  $('#stat').textContent = `${s.getMonth() + 1}.${s.getDate()} – ${e.getMonth() + 1}.${e.getDate()} · ${S.days.length}일 · 저장한 장소 ${S.places.length}곳`;
+  const end = inp('#end');
+  end.value = addDays(S.start, S.days.length - 1); // 도착일 = 출발일 + (일수 - 1)
+  end.min = S.start;
+  end.max = addDays(S.start, MAX_DAYS - 1);
+  $('#stat').textContent = `${nightsTxt(S.days.length)} · 저장한 장소 ${S.places.length}곳`;
   $('#sampleNote').hidden = !S.isSample;
   document.querySelectorAll<HTMLButtonElement>('.seg button').forEach(b => {
     const on = b.dataset.m === ui.mode;
@@ -82,8 +86,52 @@ function updPick(): void {
   $('#fig').classList.toggle('picking', ui.pick);
   $('#pickB').textContent = ui.pick ? '찍는 중…' : '지도에서 찍기';
 }
-function openBk(): void { $<HTMLTextAreaElement>('#bk').value = JSON.stringify(S); $('#ov').hidden = false; $('#bk').focus(); }
+function openBk(): void { $<HTMLTextAreaElement>('#bk').value = JSON.stringify(S); $('#newWarn').hidden = true; $('#ov').hidden = false; $('#bk').focus(); }
 function closeBk(): void { $('#ov').hidden = true; }
+
+/** 백업 내용을 클립보드에 복사. 성공하면 true */
+async function copyBackup(): Promise<boolean> {
+  const ta = $<HTMLTextAreaElement>('#bk');
+  try { await navigator.clipboard.writeText(ta.value); toast('복사했어요. 메모장 등에 붙여넣어 두세요'); return true; }
+  catch { ta.select(); toast('내용을 선택해 뒀어요. 직접 복사해 주세요'); return false; }
+}
+
+// ---- 시작 화면 ----
+let hasTrip = !firstRun; // 처음 실행해서 아직 여행을 안 만들었으면 false
+function startTrip(t: Trip, keepSample: boolean, msg: string): void {
+  if (hasTrip) snap(); // 이전 일정은 되돌리기로 복구할 수 있게
+  setTrip(t);
+  hasTrip = true;
+  ui.day = 0; ui.open = null; ui.all = false; ui.mode = 'plan'; ui.pick = false; ui.pending = null;
+  $('#allB').setAttribute('aria-pressed', 'false');
+  updPick();
+  closeStart();
+  commit(keepSample);
+  toast(msg, hist.length > 0);
+}
+function openNewTrip(): void { closeBk(); openStart(hasTrip); }
+
+/** 도착일을 바꿨을 때: 일수를 늘리거나 줄인다 (PRD "여행 기간 규칙") */
+function changeEnd(value: string): void {
+  const n = value ? daysBetween(S.start, value) + 1 : 0;
+  if (n < 1) { render(); return toast('도착일은 출발일보다 빠를 수 없어요'); }
+  if (n > MAX_DAYS) { render(); return toast(`최대 ${MAX_DAYS}일까지 만들 수 있어요`); }
+  if (n === S.days.length) return;
+  if (n < S.days.length) {
+    const lost = S.days.slice(n).reduce((c, d) => c + d.length, 0);
+    if (lost && !confirm(`${n + 1}일차부터 일정 ${lost}곳이 빠져요.\n장소는 지우지 않고 '일정에 아직 없는 장소'로 돌려놓을게요. 계속할까요?`)) { render(); return; }
+    snap();
+    S.days.length = n;
+    S.st.length = n;
+    commit();
+    toast(lost ? `${nightsTxt(n)}로 줄였어요. 빠진 장소는 아래 목록에 있어요` : `${nightsTxt(n)}로 줄였어요`, true);
+  } else {
+    snap();
+    while (S.days.length < n) { S.days.push([]); S.st.push('09:00'); }
+    commit();
+    toast(`${nightsTxt(n)}로 늘렸어요`, true);
+  }
+}
 function swap(k: string, dir: number): void {
   const L = locate(k);
   if (!L) return;
@@ -96,6 +144,11 @@ function swap(k: string, dir: number): void {
 
 // ---- 시작 준비 ----
 onRender(render);
+initStart({
+  onCreate: t => startTrip(t, false, `‘${t.title}’ 여행을 시작했어요`),
+  onSample: () => startTrip(norm(SAMPLE())!, true, '예시 일정을 넣었어요'),
+  onCancel: closeStart,
+});
 $('#fCat').innerHTML = Object.entries(CATS).map(([k, c]) => `<option value="${k}"${k === 'sight' ? ' selected' : ''}>${c.n}</option>`).join('');
 
 initMap(
@@ -122,7 +175,7 @@ document.addEventListener('click', ev => {
   if (!b || (b as HTMLButtonElement).disabled) return;
   const a = b.dataset.a, k = b.dataset.k ?? '', pid = b.dataset.p ?? '';
   if (a === 'day') { ui.day = +(b.dataset.i ?? 0); ui.open = null; render(); }
-  else if (a === 'addday') { snap(); S.days.push([]); S.st.push('09:00'); ui.day = S.days.length - 1; commit(); }
+  else if (a === 'addday') { if (S.days.length >= MAX_DAYS) return toast(`최대 ${MAX_DAYS}일까지 만들 수 있어요`); snap(); S.days.push([]); S.st.push('09:00'); ui.day = S.days.length - 1; commit(); }
   else if (a === 'delday') { if (S.days.length < 2) return; snap(); S.days.splice(ui.day, 1); S.st.splice(ui.day, 1); ui.day = Math.max(0, ui.day - 1); commit(); toast('하루를 삭제했어요', true); }
   else if (a === 'mode') { ui.mode = b.dataset.m === 'go' ? 'go' : 'plan'; ui.open = null; ui.pick = false; updPick(); render(); }
   else if (a === 'open') { ui.open = ui.open === k ? null : k; renderList(); }
@@ -139,11 +192,15 @@ document.addEventListener('click', ev => {
   else if (a === 'undo') undo();
   else if (a === 'backup') openBk();
   else if (a === 'close') closeBk();
-  else if (a === 'copy') {
-    const ta = $<HTMLTextAreaElement>('#bk');
-    const fail = () => { ta.select(); toast('내용을 선택해 뒀어요. 직접 복사해 주세요'); };
-    try { navigator.clipboard.writeText(ta.value).then(() => toast('복사했어요. 메모장 등에 붙여넣어 두세요'), fail); } catch { fail(); }
+  else if (a === 'copy') copyBackup();
+  else if (a === 'newtrip') {
+    // 직접 만든 일정이 있으면 먼저 백업을 권한다
+    if (hasTrip && S.places.length && !S.isSample) $('#newWarn').hidden = false;
+    else openNewTrip();
   }
+  else if (a === 'newcopy') copyBackup().then(ok => { if (ok) openNewTrip(); });
+  else if (a === 'newgo') openNewTrip();
+  else if (a === 'newno') $('#newWarn').hidden = true;
   else if (a === 'load') {
     let n = null;
     try { n = norm(JSON.parse($<HTMLTextAreaElement>('#bk').value)); } catch { /* 아래에서 안내 */ }
@@ -151,16 +208,15 @@ document.addEventListener('click', ev => {
     // 불러온 일정은 내 일정으로 취급 (새로고침해도 예시로 바뀌지 않게)
     snap(); setTrip(n); ui.day = 0; ui.open = null; commit(); closeBk(); toast('일정을 불러왔어요', true);
   }
-  else if (a === 'sample' || a === 'blank') {
-    snap(); setTrip(norm(a === 'sample' ? SAMPLE() : BLANK())!); ui.day = 0; ui.open = null;
-    commit(a === 'sample'); closeBk(); toast(a === 'sample' ? '예시 일정을 넣었어요' : '빈 여행을 시작했어요', true);
-  }
+  else if (a === 'sample') { closeBk(); startTrip(norm(SAMPLE())!, true, '예시 일정을 넣었어요'); }
 });
 
 // ---- 값 바꾸기 (선택 상자, 날짜, 시간 등) ----
 document.addEventListener('change', ev => {
   const t = ev.target as HTMLInputElement, f = t.dataset.f;
-  if (t.id === 'start') { if (/^\d{4}-\d\d-\d\d$/.test(t.value)) { S.start = t.value; commit(); } return; }
+  // 출발일을 바꾸면 일정은 그대로, 날짜만 같이 밀린다 (도착일도 같은 만큼 이동)
+  if (t.id === 'start') { if (/^\d{4}-\d\d-\d\d$/.test(t.value)) { snap(); S.start = t.value; commit(); } else render(); return; }
+  if (t.id === 'end') { changeEnd(t.value); return; }
   if (!f) return;
   if (f === 'st') { S.st[ui.day] = t.value || '09:00'; commit(); }
   else if (f === 'dur' || f === 'cat' || f === 'name') {
@@ -189,7 +245,7 @@ document.addEventListener('input', ev => {
   const t = ev.target as HTMLInputElement;
   if (t.dataset.f === 'memo') { const p = place(t.dataset.p ?? ''); if (p) { p.memo = t.value.slice(0, 500); S.isSample = false; save(); } }
   else if (t.id === 'q') { ui.q = t.value; renderSaved(); }
-  else if (t.id === 'title') { S.title = t.value.slice(0, 30); S.isSample = false; save(); }
+  else if (t.id === 'title') { S.title = t.value.slice(0, 30); S.isSample = false; S.autoTitle = false; save(); } // 직접 고친 이름은 자동으로 바꾸지 않는다
   else if (t.id === 'fLoc') { if (ui.pending) { ui.pending = null; drawMap(); } }
 });
 
@@ -248,3 +304,4 @@ document.addEventListener('drop', e => {
 document.addEventListener('dragend', () => { dragK = null; clr(); });
 
 render();
+if (firstRun) openStart(false);

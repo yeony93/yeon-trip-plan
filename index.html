@@ -10,12 +10,15 @@
 <link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
 </head>
 <body>
+<div id="startScr" class="startscr" hidden></div>
+
 <header class="top">
   <div class="wrap hrow">
     <div>
       <input id="title" class="title" aria-label="여행 이름" maxlength="30">
       <div class="meta">
         <label>출발일 <input type="date" id="start"></label>
+        <label>도착일 <input type="date" id="end"></label>
         <span id="stat"></span>
         <small id="sampleNote">예시로 타이베이 일정을 넣어뒀어요</small>
       </div>
@@ -82,9 +85,17 @@
       <button class="btn ghost" data-a="load">붙여넣은 내용 불러오기</button>
     </div>
     <div class="row">
-      <button class="btn ghost" data-a="blank">빈 여행 새로 시작</button>
+      <button class="btn ghost" data-a="newtrip">새 여행 만들기</button>
       <button class="btn ghost" data-a="sample">예시 일정 다시 넣기</button>
       <button class="btn ghost" data-a="close">닫기</button>
+    </div>
+    <div class="warn" id="newWarn" hidden>
+      <b>지금 일정은 사라져요. 필요하면 백업부터 해 두세요.</b>
+      <div class="row">
+        <button class="btn" data-a="newcopy">복사하고 계속</button>
+        <button class="btn ghost" data-a="newgo">그냥 계속</button>
+        <button class="btn ghost" data-a="newno">취소</button>
+      </div>
     </div>
   </div>
 </div>

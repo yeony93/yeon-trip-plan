@@ -22,7 +22,11 @@ export interface Trip {
   days: DayEntry[][];
   st: string[]; // 날짜별 출발 시각 HH:MM
   isSample?: boolean;
+  dest?: { name: string; lat?: number; lng?: number }; // 여행지. 좌표는 인기 도시 목록에서 골랐을 때만
+  autoTitle?: boolean; // true면 날짜가 바뀔 때 제목의 "N박 N일"도 같이 바꾼다
 }
+
+export const MAX_DAYS = 30;
 
 export const CATS: Record<Category, { n: string; c: string }> = {
   stay: { n: '숙소', c: '#4a4fd6' },
@@ -39,16 +43,25 @@ const KEY = 'trip-planner-v1';
 export const uid = () => Math.random().toString(36).slice(2, 9);
 const isCat = (c: unknown): c is Category => typeof c === 'string' && c in CATS;
 
-export function today(): string {
-  const d = new Date();
-  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-}
+const ymd = (d: Date) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+export function today(): string { return ymd(new Date()); }
+
+/** 'YYYY-MM-DD'에 n일을 더한 날짜 */
+export function addDays(s: string, n: number): string { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return ymd(d); }
+/** a부터 b까지 며칠 차이인지 (같은 날이면 0) */
+export function daysBetween(a: string, b: string): number { return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5); }
+
+/** 일수 → "3박 4일", 하루면 "당일치기" */
+export const nightsTxt = (n: number) => n <= 1 ? '당일치기' : `${n - 1}박 ${n}일`;
+/** 자동 제목: "타이베이 3박 4일" */
+export const tripTitle = (dest: string, n: number) => `${dest ? dest + ' ' : ''}${nightsTxt(n)}`.slice(0, 30);
 
 const P = (id: string, name: string, cat: Category, lat: number, lng: number, dur: number, memo = ''): Place =>
   ({ id, name, cat, lat, lng, dur, memo });
 
 export const SAMPLE = () => ({
   title: '타이베이 3박 4일', start: '2026-12-18', isSample: true, st: ['14:00', '09:30', '08:30', '09:00'],
+  dest: { name: '타이베이', lat: 25.0418, lng: 121.5360 }, autoTitle: true,
   places: [
     P('h', '시먼딩 숙소', 'stay', 25.0421, 121.5070, 0, '체크인 15:00, 짐 먼저 맡기기'),
     P('p1', '룽산사', 'sight', 25.0372, 121.4999, 40, '향은 입구에서 무료로 나눠줌'),
@@ -71,7 +84,6 @@ export const SAMPLE = () => ({
   ],
   days: [['h', 'p1', 'p2', 'p3', 'p4'], ['h', 'p5', 'p6', 'p7', 'p8', 'p9'], ['h', 'p10', 'p11', 'p12'], ['h', 'p13', 'p14', 'p15']],
 });
-export const BLANK = () => ({ title: '새 여행', start: today(), places: [], days: [[], [], []], st: [] });
 
 /** 불러온 데이터(백업 JSON, 저장값)를 검사해서 올바른 Trip으로 고친다. 못 쓰는 데이터면 null. */
 export function norm(o: any): Trip | null {
@@ -92,23 +104,34 @@ export function norm(o: any): Trip | null {
     .filter((e: DayEntry) => ids.has(e.p)));
   if (!days.length) days.push([]);
   const st = days.map((_, i) => /^\d\d:\d\d$/.test(o.st && o.st[i]) ? o.st[i] : '09:00');
-  return {
+  const t: Trip = {
     title: String(o.title || '나의 여행').slice(0, 30),
     start: /^\d{4}-\d\d-\d\d$/.test(o.start) ? o.start : today(),
     places, days, st, isSample: !!o.isSample,
   };
+  // 여행지와 자동 제목 (v0.3). 예전 백업에는 없으니 있을 때만 넣는다
+  if (o.dest && typeof o.dest.name === 'string') {
+    const d: Trip['dest'] = { name: o.dest.name.slice(0, 30) };
+    if (isFinite(o.dest.lat) && isFinite(o.dest.lng) && Math.abs(o.dest.lat) <= 90 && Math.abs(o.dest.lng) <= 180) { d.lat = +o.dest.lat; d.lng = +o.dest.lng; }
+    t.dest = d;
+  }
+  if (o.autoTitle) t.autoTitle = true;
+  return t;
 }
 
 function loadSaved(): Trip | null {
-  try {
-    const t = norm(JSON.parse(localStorage.getItem(KEY) ?? 'null'));
-    // 손대지 않은 예시 일정이 저장돼 있으면 최신 예시로 바꿔 보여준다 (사용자가 고친 일정은 그대로 둔다)
-    return t && !t.isSample ? t : null;
-  } catch { return null; }
+  try { return norm(JSON.parse(localStorage.getItem(KEY) ?? 'null')); } catch { return null; }
 }
 
+const saved = loadSaved();
+/** 내가 만든 여행이 없으면(처음 실행, 또는 손대지 않은 예시만 구경한 상태) → 시작 화면을 먼저 띄운다 */
+export const firstRun = !saved || !!saved.isSample;
+
 /** 지금 여행 데이터. 다른 파일에서는 읽기만 하고, 통째로 바꿀 때는 setTrip을 쓴다. */
-export let S: Trip = loadSaved() ?? norm(SAMPLE())!;
+export let S: Trip = !firstRun && saved
+  ? saved
+  // 시작 화면에서 여행을 만들기 전까지 쓰는 빈 자리
+  : { title: '', start: today(), places: [], days: [[]], st: ['09:00'] };
 export function setTrip(n: Trip): void { S = n; }
 
 /** 화면 상태 (저장하지 않음) */
@@ -128,7 +151,12 @@ export function snap(): void { hist.push(JSON.stringify(S)); if (hist.length > 4
 
 let renderFn: () => void = () => {};
 export function onRender(fn: () => void): void { renderFn = fn; }
-export function commit(keepSample = false): void { if (!keepSample) S.isSample = false; save(); renderFn(); }
+export function commit(keepSample = false): void {
+  if (!keepSample) S.isSample = false;
+  if (S.autoTitle) S.title = tripTitle(S.dest?.name ?? '', S.days.length);
+  save();
+  renderFn();
+}
 
 export const place = (id: string): Place => S.places.find(p => p.id === id) as Place;
 export function locate(k: string): { di: number; i: number } | null {

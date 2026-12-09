@@ -9,7 +9,8 @@ import { $, esc } from './util.ts';
 
 const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors';
-const DEFAULT_CENTER: L.LatLngTuple = [25.04, 121.53]; // 장소가 하나도 없을 때 보여줄 곳 (타이베이)
+const DEFAULT_CENTER: L.LatLngTuple = [25.04, 121.53]; // 여행지 정보가 없는 예전 일정에서 장소가 없을 때 (타이베이)
+const WORLD_CENTER: L.LatLngTuple = [20, 100]; // 직접 입력한 여행지: 아시아 쪽 세계 지도
 
 let map: L.Map | null = null;
 const layer = L.layerGroup(); // 마커·선은 모두 여기에 넣고, 다시 그릴 때 한꺼번에 지운다
@@ -21,6 +22,7 @@ const short = (s: string) => s.length > 13 ? s.slice(0, 12) + '…' : s;
 /** 지도 위 마커와 선을 지금 상태에 맞게 다시 그린다. (지도 객체는 그대로 둔다) */
 export function drawMap(): void {
   if (!map) return;
+  if (!map.getContainer().clientWidth) return; // 시작 화면 등으로 지도가 숨어 있으면 보일 때 그린다
   layer.clearLayers();
   const d = S.days[ui.day] || [], go = ui.mode === 'go';
   const dayPl = [...new Set(d.map(e => e.p))].map(place);
@@ -77,10 +79,14 @@ export function drawMap(): void {
   if (ui.pending) L.circleMarker([ui.pending.lat, ui.pending.lng], { radius: 9, className: 'pend-mk' }).addTo(layer);
 
   // 날짜를 바꾸거나 그날 장소가 바뀌었을 때만 화면을 맞춘다 (사용자가 옮겨 둔 지도를 함부로 되돌리지 않게)
-  const key = [ui.day, ui.all, fit.map(p => p.id).sort().join(',')].join('|');
+  const dest = S.dest;
+  const key = [ui.day, ui.all, fit.map(p => p.id).sort().join(','), dest?.name, dest?.lat, dest?.lng].join('|');
   if (key !== fitKey) {
     fitKey = key;
     if (fit.length) map.fitBounds(L.latLngBounds(fit.map(p => [p.lat, p.lng] as L.LatLngTuple)), { padding: [48, 48], maxZoom: 16 });
+    // 장소가 아직 없으면 여행지 도시 중심, 좌표 없는 여행지(직접 입력)는 세계 지도
+    else if (dest?.lat != null && dest.lng != null) map.setView([dest.lat, dest.lng], 12);
+    else if (dest) map.setView(WORLD_CENTER, 2);
     else map.setView(DEFAULT_CENTER, 12);
   }
   declutter();
@@ -116,5 +122,6 @@ export function initMap(onPick: (lat: number, lng: number) => void, onPin: (k: s
   layer.addTo(map);
   map.on('click', e => { if (ui.pick) onPick(e.latlng.lat, e.latlng.lng); });
   map.on('zoomend', declutter);
-  new ResizeObserver(() => map?.invalidateSize()).observe(el);
+  // 크기가 바뀌면(시작 화면에서 넘어올 때 포함) 지도 크기를 다시 재고 다시 그린다
+  new ResizeObserver(() => { map?.invalidateSize(); drawMap(); }).observe(el);
 }
