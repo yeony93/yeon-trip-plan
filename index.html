@@ -59,13 +59,17 @@
           <label>장소 이름<input id="fName" placeholder="예: 융캉제" maxlength="60"></label>
           <div class="row">
             <label>분류<select id="fCat"></select></label>
-            <label style="flex:2 1 220px">위치<input id="fLoc" placeholder="구글맵 링크 또는 25.0340, 121.5645"></label>
+            <div class="locwrap"><label for="fLoc">위치</label>
+              <div class="locrow"><input id="fLoc" placeholder="구글맵 링크 또는 25.0340, 121.5645" autocomplete="off">
+              <button class="btn ghost" data-a="paste" id="pasteB" type="button">붙여넣기</button></div>
+              <p class="locmsg" id="fLocMsg" aria-live="polite"></p></div>
           </div>
           <div class="row">
             <button class="btn ghost" data-a="pick" id="pickB">지도에서 찍기</button>
             <label class="cb"><input type="checkbox" id="fToDay" checked> 지금 보는 날 일정에 바로 넣기</label>
           </div>
-          <p class="hint">구글맵에서 장소를 연 뒤 주소창 링크를 붙여넣으면 위치를 읽어와요.</p>
+          <p class="hint"><b>PC</b>: 구글맵에서 장소를 연 뒤 주소창 링크를 복사해 붙여넣어요. 장소 이름도 같이 채워져요.<br>
+          <b>폰</b>: 구글맵 앱에서 위치를 길게 눌러 핀을 꽂으면 아래에 좌표가 나와요. 좌표를 눌러 복사한 뒤 붙여넣어요. (앱의 ‘공유’ 링크에는 좌표가 없어서 읽을 수 없어요)</p>
           <div class="row"><button class="btn" data-a="addp">장소 저장</button></div>
         </div>
       </section>

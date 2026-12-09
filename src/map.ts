@@ -89,6 +89,8 @@ export function drawMap(): void {
     else if (dest) map.setView(WORLD_CENTER, 2);
     else map.setView(DEFAULT_CENTER, 12);
   }
+  // 붙여넣은 위치(노란 점)가 지금 화면 밖이면 그쪽으로 옮겨 보여준다
+  if (ui.pending && !map.getBounds().contains([ui.pending.lat, ui.pending.lng])) map.panTo([ui.pending.lat, ui.pending.lng]);
   declutter();
 }
 

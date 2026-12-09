@@ -6,11 +6,12 @@ import {
   newTrip, openTrip, deleteTrip, restoreTrip, importTrips, backupOne, backupAll, tripCount, MAX_TRIPS, onSaveFail, curTripId,
   getTrip, editTrip, resizeDays,
 } from './state.ts';
-import type { Category, Trip } from './state.ts';
+import type { Category, Trip, Place } from './state.ts';
 import { initStart, openStart, closeStart, renderTrips, endEdit } from './views/start.ts';
 import type { TripInfo } from './views/start.ts';
 import { optimizeRoute } from './route.ts';
-import { parseLoc } from './links.ts';
+import { parseInput, PARSE_MSG } from './links.ts';
+import type { Parsed } from './links.ts';
 import { initMap, drawMap } from './map.ts';
 import { renderPlan, renderSaved } from './views/plan.ts';
 import { renderGo } from './views/go.ts';
@@ -66,20 +67,59 @@ function optimize(): void {
 function addPlace(): void {
   const name = inp('#fName').value.trim();
   if (!name) { inp('#fName').focus(); return toast('장소 이름을 입력해 주세요'); }
-  const loc = parseLoc(inp('#fLoc').value);
-  if (!loc) { inp('#fLoc').focus(); return toast('위치를 읽지 못했어요. 구글맵 링크나 좌표를 넣거나 지도에서 찍어주세요'); }
+  const loc = parseInput(inp('#fLoc').value);
+  if (!loc.ok) { inp('#fLoc').focus(); showLocMsg(loc); return toast(loc.reason === 'empty' ? '위치를 넣거나 지도에서 찍어주세요' : PARSE_MSG[loc.reason]); }
   snap();
   const cat = $<HTMLSelectElement>('#fCat').value as Category;
-  const p = { id: uid(), name: name.slice(0, 60), cat, lat: loc.lat, lng: loc.lng, dur: 60, memo: '' };
+  const p: Place = { id: uid(), name: name.slice(0, 60), cat, lat: loc.lat, lng: loc.lng, dur: 60, memo: '' };
+  if (loc.url) p.url = loc.url; // 붙여넣은 구글맵 링크 원본 → "구글맵에서 보기"에 먼저 쓴다
   S.places.push(p);
   if (inp('#fToDay').checked) S.days[ui.day].push({ k: uid(), p: p.id });
   inp('#fName').value = '';
   inp('#fLoc').value = '';
+  nameAuto = false;
+  showLocMsg(null);
   ui.pending = null;
   ui.pick = false;
   updPick();
   commit();
   toast(`‘${p.name}’ 저장했어요`, true);
+}
+
+// ---- 위치 붙여넣기 (PRD 5장, F5·F6) ----
+let nameAuto = false; // 이름 칸을 링크에서 자동으로 채웠는지 (직접 쓴 이름은 덮어쓰지 않는다)
+
+/** 위치 칸 아래 안내: 읽었으면 초록 ✓, 못 읽었으면 이유 */
+function showLocMsg(r: Parsed | null, note = ''): void {
+  const m = $('#fLocMsg');
+  if (!r || (!r.ok && r.reason === 'empty')) { m.textContent = ''; m.className = 'locmsg'; return; }
+  if (r.ok) { m.textContent = `✓ 위치를 읽었어요 (${r.lat.toFixed(5)}, ${r.lng.toFixed(5)})${note}`; m.className = 'locmsg ok'; }
+  else { m.textContent = PARSE_MSG[r.reason]; m.className = 'locmsg err'; }
+}
+
+/** 위치 칸 내용이 바뀌면: 바로 해석해서 지도에 노란 점을 찍고, 링크에 장소 이름이 있으면 이름 칸도 채운다 */
+function onLocChange(): void {
+  const r = parseInput(inp('#fLoc').value);
+  let note = '';
+  if (r.ok) {
+    ui.pending = { lat: r.lat, lng: r.lng };
+    const nm = inp('#fName');
+    if (r.name && (!nm.value.trim() || nameAuto)) { nm.value = r.name; nameAuto = true; note = ' · 이름도 채웠어요'; }
+  } else ui.pending = null;
+  showLocMsg(r, note);
+  drawMap();
+}
+
+async function pasteLoc(): Promise<void> {
+  try {
+    const text = await navigator.clipboard.readText();
+    if (!text) return;
+    inp('#fLoc').value = text.trim();
+    onLocChange();
+  } catch {
+    // 클립보드 권한이 없으면 조용히 넘어간다 (PRD). 대신 칸에 커서를 둬서 Ctrl+V로 붙여넣을 수 있게
+    inp('#fLoc').focus();
+  }
 }
 
 function updPick(): void {
@@ -213,6 +253,7 @@ initMap(
   (lat, lng) => {
     ui.pending = { lat, lng };
     inp('#fLoc').value = lat.toFixed(5) + ', ' + lng.toFixed(5);
+    showLocMsg({ ok: true, lat, lng }, ' · 지도에서 찍은 곳');
     ui.pick = false;
     updPick();
     drawMap();
@@ -243,6 +284,7 @@ document.addEventListener('click', ev => {
   else if (a === 'all') { ui.all = !ui.all; b.setAttribute('aria-pressed', String(ui.all)); drawMap(); }
   else if (a === 'pick') { ui.pick = !ui.pick; if (!ui.pick) ui.pending = null; updPick(); drawMap(); if (ui.pick) $('#fig').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
   else if (a === 'addp') addPlace();
+  else if (a === 'paste') pasteLoc();
   else if (a === 'done' || a === 'tog') { const L = locate(k); if (!L) return; const e = S.days[L.di][L.i]; e.done = a === 'done' ? true : !e.done; commit(true); }
   else if (a === 'reset') { snap(); S.days[ui.day].forEach(e => { e.done = false; }); commit(true); toast('방문 기록을 지웠어요', true); }
   else if (a === 'undo') undo();
@@ -286,7 +328,8 @@ document.addEventListener('input', ev => {
   if (t.dataset.f === 'memo') { const p = place(t.dataset.p ?? ''); if (p) { p.memo = t.value.slice(0, 500); S.isSample = false; save(); } }
   else if (t.id === 'q') { ui.q = t.value; renderSaved(); }
   else if (t.id === 'title') { S.title = t.value.slice(0, 30); S.isSample = false; S.autoTitle = false; save(); } // 직접 고친 이름은 자동으로 바꾸지 않는다
-  else if (t.id === 'fLoc') { if (ui.pending) { ui.pending = null; drawMap(); } }
+  else if (t.id === 'fLoc') onLocChange();
+  else if (t.id === 'fName') nameAuto = false; // 직접 쓴 이름은 이후 붙여넣기로 덮어쓰지 않는다
 });
 
 document.addEventListener('keydown', ev => {

@@ -24,7 +24,8 @@ h2,h3{font-family:'Do Hyeon',sans-serif;font-weight:400;margin:0;line-height:1.1
 .seg{display:inline-flex;padding:4px;border-radius:999px;background:color-mix(in srgb,var(--pri) 12%,transparent)}
 .seg button{min-height:40px;padding:0 16px;border:0;border-radius:999px;background:transparent;font-weight:700;font-size:15px;cursor:pointer}
 .seg button.on{background:var(--pri);color:var(--pri-ink)}
-.hb{min-height:44px;padding:0 14px;border-radius:12px;border:1.5px solid color-mix(in srgb,currentColor 35%,transparent);background:transparent;font-weight:500;cursor:pointer}
+.hb{min-height:44px;padding:0 14px;border-radius:12px;border:1.5px solid color-mix(in srgb,var(--pri) 40%,transparent);background:var(--bg);color:var(--pri);font-weight:700;cursor:pointer}
+.hb:hover:not(:disabled){background:color-mix(in srgb,var(--pri) 10%,var(--bg))}
 .hb:disabled{opacity:.4;cursor:default}
 
 .app{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);grid-template-areas:"side map";gap:28px;padding-block:24px 56px}
@@ -127,7 +128,7 @@ h2,h3{font-family:'Do Hyeon',sans-serif;font-weight:400;margin:0;line-height:1.1
 
 .toast{position:fixed;left:50%;bottom:20px;transform:translate(-50%,calc(100% + 40px));background:var(--ink);color:var(--bg);padding:8px 8px 8px 18px;border-radius:14px;display:flex;gap:10px;align-items:center;max-width:calc(100vw - 32px);transition:transform .25s;z-index:20;font-size:15px}
 .toast.show{transform:translate(-50%,0)}
-.toast button{min-height:40px;padding:0 12px;border-radius:10px;border:0;background:var(--sun);color:#1b1a10;font-weight:700;cursor:pointer}
+.toast button{min-height:40px;padding:0 12px;border-radius:10px;border:0;background:var(--pri);color:var(--pri-ink);font-weight:700;cursor:pointer}
 .ov{position:fixed;inset:0;background:rgb(10 12 30/.55);display:grid;place-items:center;padding:16px;z-index:30}
 .dlg{background:var(--bg);border-radius:20px;padding:22px;width:min(560px,100%);display:grid;gap:12px}
 .dlg h3{font-size:26px}.dlg p{margin:0;color:var(--mute);font-size:14px}
@@ -181,4 +182,15 @@ body.starting .top,body.starting .app{display:none}
 .tact{display:flex;align-items:center;gap:2px}
 .tedit{min-height:44px;padding:0 12px;border:0;border-radius:12px;background:transparent;color:var(--pri);font-weight:700;font-size:14px;cursor:pointer}
 .tedit:hover{background:var(--panel)}
-.tcard.editing{border-color:var(--sun);box-shadow:0 0 0 2px var(--sun) inset}
+.tcard.editing{border-color:var(--sun);box-shadow:0 0 0 2px var(--sun) inset}/* 위치 칸 + 붙여넣기 버튼 + 읽기 결과 */
+.locwrap{flex:2 1 220px;display:grid;gap:4px}
+.locwrap>label{font-size:13px;color:var(--mute);font-weight:500}
+.locrow{display:flex;gap:6px}
+.locrow input{flex:1;font-size:16px;min-height:44px;padding:8px 10px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+.locrow .btn{padding:0 12px}
+.locmsg{margin:0;font-size:13px;min-height:0}
+.locmsg:empty{display:none}
+.locmsg.ok{color:#1a7f4b}
+.locmsg.err{color:#d2402a}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .locmsg.ok{color:#5fd39a}}
+:root[data-theme=dark] .locmsg.ok{color:#5fd39a}.form .row:has(> .locwrap){align-items:flex-start}

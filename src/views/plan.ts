@@ -11,7 +11,7 @@ export function renderPlan(): void {
   let h = `<div class="dayhead"><div><h2>${di + 1}일차</h2><p>${dLong(di)} · ${d.length}곳 · 이동 ${pathKm(d).toFixed(1)}km</p></div>
   <div class="acts"><label class="st">출발<input type="time" data-f="st" value="${esc(S.st[di])}"></label>
   ${d.length > 2 ? `<button class="btn" data-a="opt">동선 최적화</button>` : ''}
-  ${d.length > 1 ? `<a class="btn ghost" href="${dayUrl(d)}" target="_blank" rel="noopener">구글맵 경로</a>` : ''}</div></div>`;
+  ${d.length > 1 ? `<a class="btn ghost" href="${esc(dayUrl(d.map(e => place(e.p))))}" target="_blank" rel="noopener">구글맵 경로</a>` : ''}</div></div>`;
   if (!d.length) h += `<div class="empty">아직 이 날 일정이 없어요.<br>아래 저장한 장소에서 <b>+ ${di + 1}일차</b>를 눌러 담아보세요.</div>`;
   else {
     h += '<ol class="stops" id="stops">';
@@ -37,7 +37,7 @@ function detail(p: Place, e: DayEntry, i: number, n: number): string {
   <div class="row"><label>머무는 시간<select data-f="dur" data-p="${esc(p.id)}">${DURS.map(m => `<option value="${m}"${m === p.dur ? ' selected' : ''}>${m ? durTxt(m) : '정하지 않음'}</option>`).join('')}</select></label>
   <label>다른 날로 옮기기<select data-f="move" data-k="${e.k}">${S.days.map((_, j) => `<option value="${j}"${j === ui.day ? ' selected' : ''}>${j + 1}일차 · ${dShort(j)}</option>`).join('')}</select></label></div>
   <div class="row"><button class="btn ghost" data-a="up" data-k="${e.k}" ${i ? '' : 'disabled'}>↑ 앞으로</button><button class="btn ghost" data-a="down" data-k="${e.k}" ${i < n - 1 ? '' : 'disabled'}>↓ 뒤로</button>
-  <a class="btn ghost" href="${placeUrl(p)}" target="_blank" rel="noopener">구글맵에서 보기</a>
+  <a class="btn ghost" href="${esc(placeUrl(p))}" target="_blank" rel="noopener">구글맵에서 보기</a>
   <button class="btn ghost danger" data-a="rm" data-k="${e.k}">일정에서 빼기</button></div></div>`;
 }
 

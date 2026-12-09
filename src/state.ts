@@ -95,7 +95,8 @@ export function norm(o: any): Trip | null {
         id: String(p.id), name: String(p.name || '이름 없는 장소').slice(0, 60), cat: isCat(p.cat) ? p.cat : 'etc',
         lat: +p.lat, lng: +p.lng, dur: Math.max(0, +p.dur || 0), memo: String(p.memo || '').slice(0, 500),
       };
-      if (typeof p.url === 'string' && p.url) r.url = p.url.slice(0, 2000);
+      // 링크 원본은 http(s) 주소만 받는다 (백업에 이상한 주소가 섞여 들어와도 누를 때 위험하지 않게)
+      if (typeof p.url === 'string' && /^https?:\/\//i.test(p.url)) r.url = p.url.slice(0, 2000);
       return r;
     });
   const ids = new Set(places.map(p => p.id));
