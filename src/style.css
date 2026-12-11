@@ -181,6 +181,23 @@ body.starting .top,body.starting .app{display:none}
 .stfield{display:grid;gap:4px;font-size:13px;color:var(--mute);font-weight:500;flex:1 1 140px;margin-top:12px}
 .stsec input{font-size:16px;min-height:44px;padding:8px 10px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
 .stsec .row .stfield{margin-top:0}
+/* 출발일·도착일: 아이폰은 날짜 칸이 칸 너비를 넘어 서로 붙어 보여서, 기본 모양을 끄고 칸 안에 맞춘다 */
+.stsec .row{gap:12px}
+.stsec input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;text-align:left}
+.stsec input[type=date]::-webkit-date-and-time-value{text-align:left}
+.stsec .stfield{min-width:0}
+/* ④ 항공편 · ⑤ 숙소 */
+.stsec select{font-size:16px;min-height:44px;padding:8px 10px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);width:100%;min-width:0}
+.s2sum{margin:0;color:var(--mute)}.s2sum b{color:var(--ink)}
+.flt,.staybox{border:1.5px solid var(--line);border-radius:16px;padding:10px 12px 14px;margin:0 0 12px;display:grid;gap:10px;min-width:0}
+
+.fchk{display:flex;gap:8px;align-items:center;font-size:17px;font-weight:600;color:var(--ink);cursor:pointer}
+.fchk small{font-size:13px;font-weight:500;color:var(--mute)}
+.stsec .fchk input{flex:none;width:20px;height:20px;min-height:0;padding:0;margin:0;accent-color:var(--pri)}
+.fbody{display:grid;gap:10px}.fbody[hidden]{display:none}
+.flt .stfield,.staybox .stfield{margin-top:0}
+.staybox .row{align-items:flex-end}.staybox .ic{margin-bottom:4px}
+.apc[hidden]{display:none}
 .stsec .hint{margin-top:8px}
 .nights{margin:14px 0 0;font:400 26px/1.2 'Do Hyeon',sans-serif;color:var(--pri)}
 .nights.mute{font:500 14px/1.5 'Noto Sans KR',sans-serif;color:var(--mute)}

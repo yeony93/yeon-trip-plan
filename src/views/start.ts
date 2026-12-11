@@ -1,9 +1,15 @@
-// 시작 화면: 여행지 → 출발일·도착일 → 여행 이름 → "여행 시작하기"
+// 시작 화면: 여행지 → 출발일·도착일 → 여행 이름 → "다음" → 항공편·숙소(건너뛰기 가능) → "여행 시작하기"
 
 import { CITIES } from '../cities.ts';
 import { MAX_DAYS, daysBetween, nightsTxt, tripTitle, addDays, listTrips, curTripId, getTrip, defaultChecklist } from '../state.ts';
 import type { Trip } from '../state.ts';
 import { $, esc } from '../util.ts';
+import { KR_AIRPORTS, CITY_AIRPORTS } from '../airports.ts';
+import type { Airport } from '../airports.ts';
+import { applySetup } from '../setup.ts';
+import type { Flight, Spot, Stay } from '../setup.ts';
+import { parseInput, PARSE_MSG } from '../links.ts';
+import { timeOpts } from './plan.ts';
 
 /** YEON 글자 로고 (로고 최종안: 글자 위 비행 궤적, O는 위치 핀, 아래는 일정 타임라인). 색은 CSS(.logo)에서 다크 모드에 맞춘다 */
 const LOGO = `<svg class="logo" viewBox="0 0 420 230" role="img" aria-label="YEON">
@@ -73,6 +79,7 @@ export function openStart(canClose: boolean): void {
     ${fold ? `<button class="btn ghost" data-s="expand" id="sExpand">+ 새 여행 만들기</button>` : ''}
     <div class="stnew" id="sNew"${fold ? ' hidden' : ''}>
     <h2 class="stnewh" id="sNewH">새 여행 만들기</h2>
+    <div id="sStep1">
     <section class="stsec"><h3>① 어디로 가요?</h3>
       <div class="cities" role="group" aria-label="여행지">${CITIES.map(c => `<button class="chip" data-city="${esc(c.name)}" aria-pressed="false">${esc(c.name)}</button>`).join('')}
         <button class="chip" data-city="${CUSTOM}" aria-pressed="false">+ 직접 입력</button></div>
@@ -86,8 +93,10 @@ export function openStart(canClose: boolean): void {
     <section class="stsec"><h3>③ 여행 이름</h3>
       <input id="sTitle" maxlength="30" placeholder="여행지와 날짜를 고르면 자동으로 채워져요" aria-label="여행 이름">
     </section>
-    <div class="row"><button class="btn big" data-s="go" id="sGo" disabled>여행 시작하기</button>
+    <div class="row"><button class="btn big" data-s="go" id="sGo" disabled>다음</button>
     <button class="btn big ghost" data-s="editcancel" id="sEditCancel" hidden>수정 취소</button></div>
+    </div>
+    <div id="sStep2" hidden></div>
     </div>
     <div class="stlinks"><button class="linkbtn" data-s="sample">예시 일정 구경하기 (타이베이 3박 4일) ›</button>
     <button class="linkbtn" data-s="import">백업에서 불러오기 ›</button></div>
@@ -161,13 +170,112 @@ export function endEdit(): void {
   f = { city: null, custom: false, customName: '', start: '', end: '', title: '', titleEdited: false, editId: null };
   ['sCustom', 'sStart', 'sEnd', 'sTitle'].forEach(id => { inp(id).value = ''; });
   $('#sNewH').textContent = '새 여행 만들기';
-  $('#sGo').textContent = '여행 시작하기';
+  $('#sGo').textContent = '다음';
   $('#sEditCancel').hidden = true;
   el().querySelectorAll('.tcard.editing').forEach(x => x.classList.remove('editing'));
   update();
 }
 
-function create(): void {
+// ---- ④ 항공편 · ⑤ 숙소 ----
+const md = (d: number) => { const [, m, dd] = addDays(f.start, d).split('-').map(Number); return `${m}/${dd}`; };
+const dayOpts = (from: number, to: number, sel: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i)
+  .map(d => `<option value="${d}"${d === sel ? ' selected' : ''}>${d + 1}일차 · ${md(d)}</option>`).join('');
+const cityAps = (): Airport[] => (f.custom ? [] : CITY_AIRPORTS[f.city ?? '']) ?? [];
+const apOpts = (L: Airport[]) => L.map((a, i) => `<option value="${i}">${esc(a.name)}</option>`).join('') + '<option value="c">직접 입력</option>';
+
+function apField(key: 'from' | 'to', label: string, tlabel: string, L: Airport[]): string {
+  return `<div class="row"><label class="stfield">${label}<select data-fx="${key}">${apOpts(L)}</select></label>
+    <label class="stfield">${tlabel}<select data-fx="${key === 'from' ? 'dep' : 'arr'}">${timeOpts()}</select></label></div>
+    <div class="row apc" data-c="${key}"${L.length ? ' hidden' : ''}><label class="stfield">공항 이름<input data-fx="${key}Name" maxlength="40" placeholder="예: 타이난공항"></label>
+    <label class="stfield">공항 위치<input data-fx="${key}Loc" placeholder="구글맵 링크 또는 좌표"></label></div>`;
+}
+function flightBox(leg: 'out' | 'back', label: string, day: number, from: Airport[], to: Airport[]): string {
+  return `<div class="flt" data-leg="${leg}"><label class="fchk"><input type="checkbox" data-fx="on" checked>${label} <small>${day + 1}일차 · ${md(day)}</small></label>
+    <div class="fbody">${apField('from', '출발 공항', '출발 시간', from)}${apField('to', '도착 공항', '도착 시간 (현지)', to)}
+    <label class="stfield">편명 (선택)<input data-fx="no" maxlength="12" placeholder="예: KE723"></label></div></div>`;
+}
+function stayBox(n: number, inD: number): string {
+  return `<div class="staybox"><div class="row"><label class="stfield">숙소 이름<input data-sx="name" maxlength="60" placeholder="예: 난바 호텔"></label>
+    <button class="ic" data-s="rmstay" aria-label="이 숙소 지우기">×</button></div>
+    <label class="stfield">숙소 위치<input data-sx="loc" placeholder="구글맵 링크 또는 좌표 (예: 34.6687, 135.5013)"></label>
+    <div class="row"><label class="stfield">체크인<select data-sx="in">${dayOpts(0, n - 2, inD)}</select></label>
+    <label class="stfield">체크아웃<select data-sx="out">${dayOpts(1, n - 1, n - 1)}</select></label></div></div>`;
+}
+
+/** "다음": ①②③을 접고 항공편·숙소 칸을 보여 준다 */
+function gotoStep2(): void {
+  const n = dayCount()!, ca = cityAps();
+  $('#sStep1').hidden = true;
+  const box = $('#sStep2');
+  box.hidden = false;
+  box.innerHTML = `<p class="s2sum"><b>${esc(f.title.trim())}</b> · ${fmtRange(f.start, n)}</p>
+    <section class="stsec"><h3>④ 항공편 <small>넣으면 일정에 자동으로 들어가요</small></h3>
+      ${flightBox('out', '가는 편', 0, KR_AIRPORTS, ca)}${flightBox('back', '오는 편', n - 1, ca, KR_AIRPORTS)}
+      <p class="hint">시간은 그 공항의 현지 시간으로 골라 주세요. 시차는 앱이 알아서 계산해요.</p></section>
+    <section class="stsec"><h3>⑤ 숙소</h3>${n > 1 ? `<div id="sStays">${stayBox(n, 0)}</div>
+      <button class="btn ghost" data-s="addstay">+ 숙소 추가</button>
+      <p class="hint">체크인날은 일정 맨 끝, 중간 날은 맨 앞과 맨 끝, 체크아웃날은 맨 앞에 들어가요.</p>` : '<p class="hint">당일치기라 숙소는 넣지 않아요.</p>'}</section>
+    <p class="nights err" id="s2Err" aria-live="polite" hidden></p>
+    <div class="row"><button class="btn big" data-s="go2">여행 시작하기</button><button class="btn big ghost" data-s="skip">건너뛰기</button></div>
+    <button class="linkbtn" data-s="back">‹ 이전으로</button>`;
+  // 오는 편 출발 공항은 가는 편 도착 공항과 같게 시작
+  box.scrollIntoView({ block: 'start' });
+}
+
+function backStep1(): void { $('#sStep2').hidden = true; $('#sStep2').innerHTML = ''; $('#sStep1').hidden = false; }
+
+/** 숙소 칸 하나 더: 체크인은 바로 앞 숙소의 체크아웃 날 */
+function addStay(): void {
+  const n = dayCount()!, L = $('#sStays');
+  const prev = L.querySelector<HTMLSelectElement>('.staybox:last-child [data-sx=out]');
+  L.insertAdjacentHTML('beforeend', stayBox(n, Math.min(prev ? +prev.value : 0, n - 2)));
+  L.querySelector<HTMLInputElement>('.staybox:last-child [data-sx=name]')?.focus();
+}
+
+type Err = { el: HTMLElement; msg: string };
+/** 입력한 항공편·숙소를 읽는다. 잘못된 칸이 있으면 그 칸과 안내를 돌려준다 */
+function readSetup(): { out: Flight | null; back: Flight | null; stays: Stay[] } | Err {
+  const box = $('#sStep2'), ca = cityAps();
+  const spot = (fs: HTMLElement, key: 'from' | 'to', L: Airport[]): Spot | Err => {
+    const sel = fs.querySelector<HTMLSelectElement>(`[data-fx=${key}]`)!;
+    if (sel.value !== 'c') return { ...L[+sel.value] };
+    const nm = fs.querySelector<HTMLInputElement>(`[data-fx=${key}Name]`)!, lc = fs.querySelector<HTMLInputElement>(`[data-fx=${key}Loc]`)!;
+    const r = parseInput(lc.value);
+    if (!r.ok) return { el: lc, msg: '공항 위치: ' + PARSE_MSG[r.reason] };
+    const name = nm.value.trim() || r.name || '공항';
+    return { name, lat: r.lat, lng: r.lng, ...(r.url ? { url: r.url } : {}) };
+  };
+  const flight = (leg: 'out' | 'back'): Flight | null | Err => {
+    const fs = box.querySelector<HTMLElement>(`[data-leg=${leg}]`)!;
+    if (!fs.querySelector<HTMLInputElement>('[data-fx=on]')!.checked) return null;
+    const [fl, tl] = leg === 'out' ? [KR_AIRPORTS, ca] : [ca, KR_AIRPORTS];
+    const from = spot(fs, 'from', fl); if ('el' in from) return from;
+    const to = spot(fs, 'to', tl); if ('el' in to) return to;
+    const v = (k: string) => fs.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-fx=${k}]`)!.value.trim();
+    return { from, to, ...(v('dep') ? { dep: v('dep') } : {}), ...(v('arr') ? { arr: v('arr') } : {}), ...(v('no') ? { no: v('no').slice(0, 12) } : {}) };
+  };
+  const out = flight('out'); if (out && 'el' in out) return out;
+  const back = flight('back'); if (back && 'el' in back) return back;
+  const stays: Stay[] = [];
+  for (const b of box.querySelectorAll<HTMLElement>('.staybox')) {
+    const nm = b.querySelector<HTMLInputElement>('[data-sx=name]')!, lc = b.querySelector<HTMLInputElement>('[data-sx=loc]')!;
+    if (!nm.value.trim() && !lc.value.trim()) continue; // 빈 칸은 넘어간다
+    const r = parseInput(lc.value);
+    if (!r.ok) return { el: lc, msg: '숙소 위치: ' + PARSE_MSG[r.reason] };
+    const inD = +b.querySelector<HTMLSelectElement>('[data-sx=in]')!.value, outD = +b.querySelector<HTMLSelectElement>('[data-sx=out]')!.value;
+    if (outD <= inD) return { el: b.querySelector<HTMLSelectElement>('[data-sx=out]')!, msg: '체크아웃은 체크인보다 뒤 날짜로 골라 주세요' };
+    stays.push({ spot: { name: nm.value.trim() || r.name || '숙소', lat: r.lat, lng: r.lng, ...(r.url ? { url: r.url } : {}) }, inD, outD });
+  }
+  return { out: out as Flight | null, back: back as Flight | null, stays };
+}
+
+function startWithSetup(): void {
+  const r = readSetup(), err = $('#s2Err');
+  if ('el' in r) { err.textContent = r.msg; err.hidden = false; r.el.focus(); return; }
+  create(r);
+}
+
+function create(setup?: { out: Flight | null; back: Flight | null; stays: Stay[] }): void {
   const n = dayCount();
   if (!n || n < 1 || n > MAX_DAYS || !destName()) return;
   const c = f.custom ? null : CITIES.find(x => x.name === f.city);
@@ -179,7 +287,7 @@ function create(): void {
     });
     return;
   }
-  cb.onCreate({
+  const t: Trip = {
     title: f.title.trim().slice(0, 30),
     start: f.start,
     places: [],
@@ -188,7 +296,9 @@ function create(): void {
     dest: c ? { name: c.name, lat: c.lat, lng: c.lng } : { name: destName().slice(0, 30) },
     autoTitle: !f.titleEdited,
     checklist: defaultChecklist(), // 새 여행에는 기본 준비물·할 일을 넣어 준다
-  });
+  };
+  if (setup) applySetup(t, setup.out, setup.back, setup.stays);
+  cb.onCreate(t);
 }
 
 /** 이벤트는 처음에 한 번만 연결한다 */
@@ -211,7 +321,12 @@ export function initStart(callbacks: Callbacks): void {
     if (edit) { startEdit(edit.dataset.edit ?? ''); return; }
     const b = t.closest<HTMLButtonElement>('[data-s]');
     if (!b || b.disabled) return;
-    if (b.dataset.s === 'go') create();
+    if (b.dataset.s === 'go') { if (f.editId) create(); else gotoStep2(); }
+    else if (b.dataset.s === 'go2') startWithSetup();
+    else if (b.dataset.s === 'skip') create();
+    else if (b.dataset.s === 'back') backStep1();
+    else if (b.dataset.s === 'addstay') addStay();
+    else if (b.dataset.s === 'rmstay') b.closest('.staybox')?.remove();
     else if (b.dataset.s === 'sample') cb.onSample();
     else if (b.dataset.s === 'cancel') cb.onCancel();
     else if (b.dataset.s === 'expand') { $('#sNew').hidden = false; b.remove(); }
@@ -237,7 +352,20 @@ export function initStart(callbacks: Callbacks): void {
     else return;
     update();
   });
+  s.addEventListener('change', ev => {
+    const t = ev.target as HTMLInputElement | HTMLSelectElement;
+    const fs = t.closest<HTMLElement>('.flt');
+    if (!fs) return;
+    if (t.dataset.fx === 'on') fs.querySelector<HTMLElement>('.fbody')!.hidden = !(t as HTMLInputElement).checked;
+    else if (t.dataset.fx === 'from' || t.dataset.fx === 'to') {
+      fs.querySelector<HTMLElement>(`[data-c=${t.dataset.fx}]`)!.hidden = t.value !== 'c';
+      // 가는 편 도착 공항을 바꾸면 오는 편 출발 공항도 같이 맞춘다
+      if (fs.dataset.leg === 'out' && t.dataset.fx === 'to') { const b = $<HTMLSelectElement>('[data-leg=back] [data-fx=from]'); b.value = t.value; b.dispatchEvent(new Event('change', { bubbles: true })); }
+    }
+  });
   s.addEventListener('keydown', ev => {
-    if (ev.key === 'Enter' && (ev.target as Element).tagName === 'INPUT' && !$<HTMLButtonElement>('#sGo').disabled) create();
+    if (ev.key !== 'Enter' || (ev.target as Element).tagName !== 'INPUT') return;
+    if (!$('#sStep2').hidden) { ev.preventDefault(); return; } // ④⑤에서는 Enter로 바로 만들지 않는다
+    if (!$<HTMLButtonElement>('#sGo').disabled) { if (f.editId) create(); else gotoStep2(); }
   });
 }
