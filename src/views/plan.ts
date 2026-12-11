@@ -41,10 +41,11 @@ function detail(p: Place, e: DayEntry, i: number, n: number): string {
   <div class="row"><label>이름<input data-f="name" data-p="${esc(p.id)}" value="${esc(p.name)}" maxlength="60"></label>
   <label>분류<select data-f="cat" data-p="${esc(p.id)}">${Object.entries(CATS).map(([k, c]) => `<option value="${k}"${k === p.cat ? ' selected' : ''}>${c.n}</option>`).join('')}</select></label></div>
   <label>메모<textarea data-f="memo" data-p="${esc(p.id)}" rows="2" placeholder="예약번호, 주문할 메뉴, 주의할 점">${esc(p.memo)}</textarea></label>
-  <div class="row"><label>다른 날로 옮기기<select data-f="move" data-k="${e.k}">${S.days.map((_, j) => `<option value="${j}"${j === ui.day ? ' selected' : ''}>${j + 1}일차 · ${dShort(j)}</option>`).join('')}</select></label></div>
+  <div class="row"><label>일정 복사<select data-f="copy" data-k="${e.k}"><option value="" selected>날짜 고르기</option>${S.days.map((_, j) => j === ui.day ? '' : `<option value="${j}">${j + 1}일차 · ${dShort(j)}</option>`).join('')}</select></label>
+  <label>다른 날로 옮기기<select data-f="move" data-k="${e.k}">${S.days.map((_, j) => `<option value="${j}"${j === ui.day ? ' selected' : ''}>${j + 1}일차 · ${dShort(j)}</option>`).join('')}</select></label></div>
   <div class="row"><button class="btn ghost" data-a="up" data-k="${e.k}" ${i ? '' : 'disabled'}>↑ 앞으로</button><button class="btn ghost" data-a="down" data-k="${e.k}" ${i < n - 1 ? '' : 'disabled'}>↓ 뒤로</button>
   <a class="btn ghost" href="${esc(placeUrl(p))}" target="_blank" rel="noopener">구글맵에서 보기</a>
-  <button class="btn ghost danger" data-a="rm" data-k="${e.k}">일정에서 빼기</button></div></div>`;
+  <button class="btn ghost danger" data-a="rm" data-k="${e.k}">일정 제외</button></div></div>`;
 }
 
 export function renderSaved(): void {

@@ -362,7 +362,7 @@ document.addEventListener('click', ev => {
   else if (a === 'ckdefault') { snap(); S.checklist = defaultChecklist(); commit(); toast('기본 항목 16개를 넣었어요', true); }
   else if (a === 'open') { ui.open = ui.open === k ? null : k; renderList(); }
   else if (a === 'up' || a === 'down') swap(k, a === 'up' ? -1 : 1);
-  else if (a === 'rm') { const L = locate(k); if (!L) return; snap(); const nm = place(S.days[L.di][L.i].p).name; S.days[L.di].splice(L.i, 1); ui.open = null; commit(); toast(`‘${nm}’을(를) 일정에서 뺐어요`, true); }
+  else if (a === 'rm') { const L = locate(k); if (!L) return; snap(); const nm = place(S.days[L.di][L.i].p).name; S.days[L.di].splice(L.i, 1); ui.open = null; commit(); toast(`‘${nm}’을(를) 일정에서 제외했어요`, true); }
   else if (a === 'addto') { snap(); S.days[ui.day].push({ k: uid(), p: pid }); commit(); toast(`${ui.day + 1}일차에 추가했어요`, true); }
   else if (a === 'delp') { snap(); S.places = S.places.filter(p => p.id !== pid); S.days = S.days.map(d => d.filter(e => e.p !== pid)); commit(); toast('장소를 삭제했어요', true); }
   else if (a === 'opt') optimize();
@@ -413,6 +413,15 @@ document.addEventListener('change', ev => {
     ui.open = null;
     commit();
     toast(`${to + 1}일차 마지막으로 옮겼어요`, true);
+  }
+  else if (f === 'copy') {
+    // 같은 장소를 다른 날에도 넣기 (장소 정보는 하나라 이름·메모를 고치면 모든 날에 같이 바뀜, 시간은 날마다 따로)
+    const L = locate(t.dataset.k ?? ''), to = +t.value;
+    if (!L || t.value === '' || !S.days[to]) return;
+    snap();
+    S.days[to].push({ k: uid(), p: S.days[L.di][L.i].p });
+    commit();
+    toast(`${to + 1}일차 마지막에 복사했어요`, true);
   }
 });
 
