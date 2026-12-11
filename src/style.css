@@ -183,8 +183,8 @@ body.starting .top,body.starting .app{display:none}
 .stsec .row .stfield{margin-top:0}
 /* 출발일·도착일: 아이폰은 날짜 칸이 칸 너비를 넘어 서로 붙어 보여서, 기본 모양을 끄고 칸 안에 맞춘다 */
 .stsec .row{gap:12px}
-.stsec input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;text-align:left}
-.stsec input[type=date]::-webkit-date-and-time-value{text-align:left}
+.stsec input[type=date],.stsec input[type=time]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;text-align:left}
+.stsec input[type=date]::-webkit-date-and-time-value,.stsec input[type=time]::-webkit-date-and-time-value{text-align:left}
 .stsec .stfield{min-width:0}
 /* ④ 항공편 · ⑤ 숙소 */
 .stsec select{font-size:16px;min-height:44px;padding:8px 10px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);width:100%;min-width:0}

@@ -9,7 +9,6 @@ import type { Airport } from '../airports.ts';
 import { applySetup } from '../setup.ts';
 import type { Flight, Spot, Stay } from '../setup.ts';
 import { parseInput, PARSE_MSG } from '../links.ts';
-import { timeOpts } from './plan.ts';
 
 /** YEON 글자 로고 (로고 최종안: 글자 위 비행 궤적, O는 위치 핀, 아래는 일정 타임라인). 색은 CSS(.logo)에서 다크 모드에 맞춘다 */
 const LOGO = `<svg class="logo" viewBox="0 0 420 230" role="img" aria-label="YEON">
@@ -185,7 +184,7 @@ const apOpts = (L: Airport[]) => L.map((a, i) => `<option value="${i}">${esc(a.n
 
 function apField(key: 'from' | 'to', label: string, tlabel: string, L: Airport[]): string {
   return `<div class="row"><label class="stfield">${label}<select data-fx="${key}">${apOpts(L)}</select></label>
-    <label class="stfield">${tlabel}<select data-fx="${key === 'from' ? 'dep' : 'arr'}">${timeOpts()}</select></label></div>
+    <label class="stfield">${tlabel}<input type="time" data-fx="${key === 'from' ? 'dep' : 'arr'}"></label></div>
     <div class="row apc" data-c="${key}"${L.length ? ' hidden' : ''}><label class="stfield">공항 이름<input data-fx="${key}Name" maxlength="40" placeholder="예: 타이난공항"></label>
     <label class="stfield">공항 위치<input data-fx="${key}Loc" placeholder="구글맵 링크 또는 좌표"></label></div>`;
 }
@@ -252,7 +251,8 @@ function readSetup(): { out: Flight | null; back: Flight | null; stays: Stay[] }
     const from = spot(fs, 'from', fl); if ('el' in from) return from;
     const to = spot(fs, 'to', tl); if ('el' in to) return to;
     const v = (k: string) => fs.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-fx=${k}]`)!.value.trim();
-    return { from, to, ...(v('dep') ? { dep: v('dep') } : {}), ...(v('arr') ? { arr: v('arr') } : {}), ...(v('no') ? { no: v('no').slice(0, 12) } : {}) };
+    const hm = (k: string) => (/^\d\d:\d\d/.exec(v(k)) ?? [''])[0]; // 직접 입력한 시간 HH:MM (비우면 시간 없음)
+    return { from, to, ...(hm('dep') ? { dep: hm('dep') } : {}), ...(hm('arr') ? { arr: hm('arr') } : {}), ...(v('no') ? { no: v('no').slice(0, 12) } : {}) };
   };
   const out = flight('out'); if (out && 'el' in out) return out;
   const back = flight('back'); if (back && 'el' in back) return back;
