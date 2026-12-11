@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { rateOf, summarize, settle, removePerson, parseAmount, normBudget, defaultBudget, fmtRate } from './budget.ts';
+import { rateOf, ratesOf, summarize, settle, removePerson, parseAmount, normBudget, defaultBudget, fmtRate } from './budget.ts';
 import type { Budget, Expense } from './budget.ts';
 
 let n = 0;
@@ -166,5 +166,38 @@ describe('금액 입력과 데이터 검사', () => {
     expect(fmtRate(1296000 / 30000)).toBe('43.2');
     expect(fmtRate(9.0512)).toBe('9.05');
     expect(fmtRate(0.05512)).toBe('0.0551');
+  });
+});
+
+describe('결제 수단: 현금 · 신용카드 · 트래블카드', () => {
+  // 현금 30,000 TWD = 1,296,000원 (43.2) / 트래블카드 10,000 TWD = 420,000원 (42)
+  const ex = [{ local: 30000, krw: 1296000 }, { local: 10000, krw: 420000, to: 'travel' as const }];
+  it('환율은 결제 수단별로 따로', () => {
+    const r = ratesOf(B({ exchanges: ex, rate: 44 }));
+    expect(r.cash).toBeCloseTo(43.2);
+    expect(r.travel).toBeCloseTo(42);
+    expect(r.card).toBe(44); // 신용카드는 직접 넣은 환율
+  });
+  it('신용카드 환율을 안 넣으면 전체 환전 평균, 충전 기록이 없으면 트래블카드도 평균', () => {
+    expect(ratesOf(B({ exchanges: ex })).card).toBeCloseTo(1716000 / 40000);
+    expect(ratesOf(B({ exchanges: [ex[0]] })).travel).toBeCloseTo(43.2);
+  });
+  it('남은 현금과 트래블카드 잔액을 따로 계산', () => {
+    const s = summarize(B({ exchanges: ex, rate: 44, items: [
+      E({ amount: 1000, pay: 'cash' }), E({ amount: 500, pay: 'travel' }), E({ amount: 2000, pay: 'card' }),
+    ] }), 2);
+    expect(s.cash).toEqual({ exchanged: 30000, spent: 1000, left: 29000 });
+    expect(s.travel).toEqual({ exchanged: 10000, spent: 500, left: 9500 });
+    expect(s.trip).toBeCloseTo(1000 * 43.2 + 500 * 42 + 2000 * 44);
+  });
+  it('신용카드는 청구된 원화가 있으면 그 값', () => {
+    const s = summarize(B({ rate: 44, items: [E({ amount: 2000, pay: 'card', billed: 90500 })] }), 2);
+    expect(s.trip).toBe(90500);
+  });
+  it('불러오기: 트래블카드 충전·결제와 청구 원화를 지킨다', () => {
+    const b = normBudget({ exchanges: [{ local: 100, krw: 4000, to: 'travel' }, { local: 50, krw: 2000, to: 'x' }],
+      items: [{ day: 0, amount: 10, pay: 'travel' }, { day: 0, amount: 20, pay: 'card', billed: '880' }, { day: 0, amount: 5, pay: 'cash', billed: 1 }] }, 'TWD');
+    expect(b.exchanges).toEqual([{ local: 100, krw: 4000, to: 'travel' }, { local: 50, krw: 2000 }]);
+    expect(b.items.map(e => [e.pay, e.billed])).toEqual([['travel', undefined], ['card', 880], ['cash', undefined]]);
   });
 });

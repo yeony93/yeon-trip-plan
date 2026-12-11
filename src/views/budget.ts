@@ -2,9 +2,9 @@
 
 import { S, hist, snap, commit, budgetOf, dShort, uid, today, daysBetween } from '../state.ts';
 import {
-  EXP_CATS, isExpCat, summarize, settle, rateOf, toKrw, dayOf, removePerson, parseAmount, won, money, fmtRate, MAX_PEOPLE,
+  EXP_CATS, isExpCat, summarize, settle, ratesOf, PAYS, toKrw, dayOf, removePerson, parseAmount, won, money, fmtRate, MAX_PEOPLE,
 } from '../budget.ts';
-import type { Expense, ExpCat } from '../budget.ts';
+import type { Expense, ExpCat, Pay, Wallet } from '../budget.ts';
 import { CURRENCIES, fetchTodayRate } from '../currency.ts';
 import type { TodayRate } from '../currency.ts';
 import { $, esc, toast } from '../util.ts';
@@ -31,13 +31,13 @@ function defaultDay(): number {
   return i < S.days.length ? i : 0;
 }
 
-interface Draft { day: string; title: string; amt: string; cur: string; pay: string; cat: string; payer: string; split: string[] | null; place: string }
+interface Draft { day: string; title: string; amt: string; cur: string; pay: string; billed: string; cat: string; payer: string; split: string[] | null; place: string }
 let shownFor: string | null | undefined; // 입력 칸을 마지막으로 그릴 때 고치던 지출 (다른 지출로 바뀌면 적던 내용을 버린다)
 function readDraft(): Draft | null {
   if (!document.querySelector('#eDay')) return null;
   const v = (s: string) => (document.querySelector(s) as HTMLInputElement | null)?.value ?? '';
   return {
-    day: v('#eDay'), title: v('#eTitle'), amt: v('#eAmt'), cat: v('#eCat'), payer: v('#ePayer'), place: v('#ePlace'),
+    day: v('#eDay'), title: v('#eTitle'), amt: v('#eAmt'), billed: v('#eBilled'), cat: v('#eCat'), payer: v('#ePayer'), place: v('#ePlace'),
     cur: v('input[name=eCur]:checked'), pay: v('input[name=ePay]:checked'),
     // 나눌 사람 칸이 없었으면(혼자) 기억하지 않는다 → 사람이 늘면 기본값(모두)
     split: document.querySelector('input[name=eSplit]') ? [...document.querySelectorAll<HTMLInputElement>('input[name=eSplit]:checked')].map(x => x.value) : null,
@@ -63,11 +63,11 @@ export function renderBudget(): void {
     h += `<div class="bday"><h3>${d < 0 ? '출발 전' : `${d + 1}일차 <small>${dShort(d)}</small>`}</h3><span>합계 ${won(sm.byDay[d + 1])}</span></div><ul class="bitems">`;
     h += items.map(e => {
       const c = EXP_CATS[e.cat], pl = e.placeId ? S.places.find(p => p.id === e.placeId) : undefined;
-      const sub = [e.krw ? '' : e.pay === 'card' ? '카드' : '현금', multi ? `${b.people[e.payer]} 냄` : '', pl && pl.name !== e.title ? pl.name : ''].filter(Boolean);
+      const sub = [e.krw ? '' : PAYS[e.pay ?? 'cash'], multi ? `${b.people[e.payer]} 냄` : '', pl && pl.name !== e.title ? pl.name : ''].filter(Boolean);
       return `<li class="bit${editId === e.id ? ' editing' : ''}">
         <span class="bcat" style="--c:${c.c}">${c.n}</span>
         <div class="bmain"><b>${esc(e.title)}</b>${sub.length ? `<small>${esc(sub.join(' · '))}</small>` : ''}</div>
-        <div class="bamt"><b>${e.krw ? won(e.amount) : esc(money(e.amount, cur))}</b>${e.krw ? '' : `<small>${sm.rate > 0 ? won(toKrw(e, sm.rate)) : '환율 없음'}</small>`}</div>
+        <div class="bamt"><b>${e.krw ? won(e.amount) : esc(money(e.amount, cur))}</b>${e.krw ? '' : `<small>${krwSub(e, toKrw(e, sm.rates))}</small>`}</div>
         <div class="bact"><button class="tedit" data-a="bedit" data-x="${esc(e.id)}">수정</button><button class="ic" data-a="bdel" data-x="${esc(e.id)}" aria-label="${esc(e.title)} 지우기">×</button></div>
       </li>`;
     }).join('') + '</ul>';
@@ -82,12 +82,15 @@ export function renderBudget(): void {
       <div><dt>현지 지출</dt><dd>${won(sm.trip)}${sm.tripLocal ? ` <small>(${esc(money(sm.tripLocal, cur))})</small>` : ''}</dd></div>
       ${multi ? `<div><dt>1인당</dt><dd>${won(sm.perPerson)} <small>(${b.people.length}명)</small></dd></div>` : ''}
     </dl>`;
-  if (sm.cash) {
-    const left = sm.cash.left;
-    h += `<div class="bcash${left < 0 ? ' neg' : ''}"><small>환전 ${esc(money(sm.cash.exchanged, cur))} − 현금으로 쓴 ${esc(money(sm.cash.spent, cur))}</small>
-      <b>남은 현금 ${esc(money(left, cur))}</b>${sm.rate > 0 ? ` <small>(≈ ${won(left * sm.rate)})</small>` : ''}
-      ${left < 0 ? '<small>환전한 것보다 현금을 더 썼어요. 환전 기록을 확인해 주세요</small>' : ''}</div>`;
-  }
+  const wal = (w: Wallet | null, p: Pay, verb: string, label: string) => {
+    if (!w) return;
+    const left = w.left, r = sm.rates[p];
+    h += `<div class="bcash${left < 0 ? ' neg' : ''}"><small>${verb} ${esc(money(w.exchanged, cur))} − ${PAYS[p]}로 쓴 ${esc(money(w.spent, cur))}</small>
+      <b>${label} ${esc(money(left, cur))}</b>${r > 0 ? ` <small>(≈ ${won(left * r)})</small>` : ''}
+      ${left < 0 ? `<small>${verb}한 것보다 더 썼어요. ${verb} 기록을 확인해 주세요</small>` : ''}</div>`;
+  };
+  wal(sm.cash, 'cash', '환전', '남은 현금');
+  wal(sm.travel, 'travel', '충전', '트래블카드 잔액');
   if (sm.noRate) h += `<p class="bwarn">환율을 넣으면 현지 화폐 지출도 원화로 계산돼요 (아래 ‘환전·환율’)</p>`;
   if (sm.byCat.length) {
     const max = sm.byCat[0].krw;
@@ -99,13 +102,15 @@ export function renderBudget(): void {
   const list = CURRENCIES.some(([c]) => c === cur) ? CURRENCIES : [[cur, cur] as [string, string], ...CURRENCIES];
   h += `<section class="bcard bset"><h3>환전·환율</h3>
     <label class="bfield">현지 화폐<select data-b="cur">${list.map(([c, nm]) => opt(c, `${nm} (${c})`, c === cur)).join('')}</select></label>
-    ${b.exchanges.length ? `<ul class="bex">${b.exchanges.map((x, i) => `<li><span>${esc(money(x.local, cur))} ← ${won(x.krw)}</span><button class="ic" data-a="bexdel" data-i="${i}" aria-label="환전 기록 지우기">×</button></li>`).join('')}</ul>` : ''}
+    ${b.exchanges.length ? `<ul class="bex">${b.exchanges.map((x, i) => `<li><span><em class="bexk">${x.to === 'travel' ? '트래블카드' : '현금'}</em>${esc(money(x.local, cur))} ← ${won(x.krw)}</span><button class="ic" data-a="bexdel" data-i="${i}" aria-label="환전 기록 지우기">×</button></li>`).join('')}</ul>` : ''}
+    <div class="tog bexto" role="group" aria-label="환전 종류"><label><input type="radio" name="exTo" value="cash" checked><span>현금</span></label><label><input type="radio" name="exTo" value="travel"><span>트래블카드</span></label></div>
     <div class="bexadd"><input id="exLocal" inputmode="decimal" placeholder="받은 ${esc(cur)}" aria-label="받은 현지 화폐"><span>←</span><input id="exKrw" inputmode="numeric" placeholder="낸 원화" aria-label="낸 원화"><button class="btn ghost" data-a="bexadd">+ 환전 기록</button></div>
-    <p class="hint">환전할 때마다 적으면 환율이 자동으로 계산돼요. 여러 번 바꿨으면 여러 줄로 적어요</p>
-    <div class="brate">${b.exchanges.length
-      ? `<p>환율 <b>1 ${esc(cur)} = ${fmtRate(sm.rate)}원</b> <small>(환전 기록으로 계산)</small></p>`
-      : `<label class="bratein">환율 1 ${esc(cur)} =<input data-b="rate" inputmode="decimal" value="${b.rate > 0 ? b.rate : ''}" placeholder="직접 입력" aria-label="환율 (원)">원</label>`}
-      <div class="bref"><button class="btn ghost" data-a="bref"${ref.st === 'loading' ? ' disabled' : ''}>${ref.st === 'loading' ? '불러오는 중…' : '오늘 환율 참고'}</button>${refHtml(cur, b.exchanges.length > 0)}</div>
+    <p class="hint">현금 환전·트래블카드 충전할 때마다 적으면 환율과 남은 돈이 따로 계산돼요</p>
+    <div class="brate">${sm.cash ? `<p>현금 <b>1 ${esc(cur)} = ${fmtRate(sm.rates.cash)}원</b> <small>(환전 기록)</small></p>` : ''}
+      ${sm.travel ? `<p>트래블카드 <b>1 ${esc(cur)} = ${fmtRate(sm.rates.travel)}원</b> <small>(충전 기록)</small></p>` : ''}
+      <label class="bratein">${b.exchanges.length ? '신용카드' : '환율'} 1 ${esc(cur)} =<input data-b="rate" inputmode="decimal" value="${b.rate > 0 ? b.rate : ''}" placeholder="${b.exchanges.length ? `${fmtRate(sm.rate)} (평균)` : '직접 입력'}" aria-label="신용카드 환율 (원)">원</label>
+      <p class="hint">신용카드는 이 환율로 어림해요. 카드 청구 문자가 오면 지출을 ‘수정’해 실제 원화를 넣으면 정확해져요</p>
+      <div class="bref"><button class="btn ghost" data-a="bref"${ref.st === 'loading' ? ' disabled' : ''}>${ref.st === 'loading' ? '불러오는 중…' : '오늘 환율 참고'}</button>${refHtml(cur)}</div>
       <small class="bsrc">환율: <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener">ExchangeRate-API</a></small>
     </div>
     <h3 class="bh">함께 가는 사람</h3>
@@ -137,10 +142,17 @@ export function renderBudget(): void {
   syncForm();
 }
 
-function refHtml(cur: string, hasEx: boolean): string {
+/** 현지 화폐 지출 아래 작은 글씨: 원화 금액 (신용카드는 청구 원화 / 어림) */
+function krwSub(e: Expense, v: number): string {
+  if (e.pay === 'card' && e.billed) return `${won(e.billed)} 청구`;
+  if (v <= 0) return '환율 없음';
+  return e.pay === 'card' ? `약 ${won(v)} · 청구 전` : won(v);
+}
+
+function refHtml(cur: string): string {
   if (ref.st === 'err') return `<p class="bwarn">환율을 불러오지 못했어요. 직접 입력해 주세요</p>`;
   if (ref.st !== 'ok' || ref.r.cur !== cur) return '';
-  return `<p>오늘 1 ${esc(cur)} = ${fmtRate(ref.r.rate)}원 (${esc(ref.r.date)})${hasEx ? '' : ` · <button class="linkbtn inl" data-a="brefuse">이 값 쓰기</button>`}</p>`;
+  return `<p>오늘 1 ${esc(cur)} = ${fmtRate(ref.r.rate)}원 (${esc(ref.r.date)}) · <button class="linkbtn inl" data-a="brefuse">이 값 쓰기</button></p>`;
 }
 
 function formHtml(): string {
@@ -161,9 +173,9 @@ function formHtml(): string {
     <div class="bfield"><span>통화</span><div class="tog">
       <label><input type="radio" name="eCur" value="local"${krw ? '' : ' checked'}><span>${esc(b.cur)}</span></label>
       <label><input type="radio" name="eCur" value="krw"${krw ? ' checked' : ''}><span>원</span></label></div></div>
-    <div class="bfield" id="ePayRow"><span>결제</span><div class="tog">
-      <label><input type="radio" name="ePay" value="cash"${e?.pay === 'card' ? '' : ' checked'}><span>현금</span></label>
-      <label><input type="radio" name="ePay" value="card"${e?.pay === 'card' ? ' checked' : ''}><span>카드</span></label></div></div>
+    <div class="bfield wide" id="ePayRow"><span>결제</span><div class="tog">
+      ${(Object.keys(PAYS) as Pay[]).map(p => `<label><input type="radio" name="ePay" value="${p}"${(e?.pay ?? 'cash') === p ? ' checked' : ''}><span>${PAYS[p]}</span></label>`).join('')}</div></div>
+    <label class="wide" id="eBilledRow">청구된 원화 (선택)<input id="eBilled" inputmode="numeric" placeholder="예: 52,300 (나중에 넣어도 돼요)" value="${e?.billed ?? ''}"></label>
     ${multi ? `<label>낸 사람<select id="ePayer">${b.people.map((p, i) => opt(i, p, i === payer)).join('')}</select></label>
     <div class="bfield wide"><span>나눌 사람</span><div class="bsplit">${b.people.map((p, i) => `<label><input type="checkbox" name="eSplit" value="${i}"${split.includes(i) ? ' checked' : ''}><span>${esc(p)}</span></label>`).join('')}</div></div>` : ''}
     ${S.places.length ? `<label class="wide">연결할 장소 (선택)<select id="ePlace">${opt('', '없음', !e?.placeId)}${S.places.map(p => opt(p.id, p.name, p.id === e?.placeId)).join('')}</select></label>` : ''}
@@ -178,17 +190,19 @@ function restoreDraft(d: Draft): void {
     if (el instanceof HTMLSelectElement && ![...el.options].some(o => o.value === v)) return; // 없어진 선택지(지운 사람 등)는 그대로
     el.value = v;
   };
-  set('#eDay', d.day); set('#eTitle', d.title); set('#eAmt', d.amt); set('#eCat', d.cat); set('#ePayer', d.payer); set('#ePlace', d.place);
+  set('#eDay', d.day); set('#eTitle', d.title); set('#eBilled', d.billed); set('#eAmt', d.amt); set('#eCat', d.cat); set('#ePayer', d.payer); set('#ePlace', d.place);
   const radio = (name: string, v: string) => { const r = document.querySelector<HTMLInputElement>(`input[name=${name}][value="${v}"]`); if (r) r.checked = true; };
   radio('eCur', d.cur); radio('ePay', d.pay);
   const sp = d.split;
   if (sp) document.querySelectorAll<HTMLInputElement>('input[name=eSplit]').forEach(x => { x.checked = sp.includes(x.value); });
 }
 
-/** 원화면 현금/카드 칸을 숨긴다 */
+/** 원화면 결제 수단 칸을, 신용카드가 아니면 청구 원화 칸을 숨긴다 */
 function syncForm(): void {
-  const row = document.querySelector<HTMLElement>('#ePayRow');
-  if (row) row.hidden = document.querySelector<HTMLInputElement>('input[name=eCur]:checked')?.value === 'krw';
+  const row = document.querySelector<HTMLElement>('#ePayRow'), br = document.querySelector<HTMLElement>('#eBilledRow');
+  const krw = document.querySelector<HTMLInputElement>('input[name=eCur]:checked')?.value === 'krw';
+  if (row) row.hidden = krw;
+  if (br) br.hidden = krw || document.querySelector<HTMLInputElement>('input[name=ePay]:checked')?.value !== 'card';
 }
 
 function saveExpense(): void {
@@ -211,7 +225,16 @@ function saveExpense(): void {
   const pl = placeId ? S.places.find(p => p.id === placeId) : undefined;
   const title = $<HTMLInputElement>('#eTitle').value.trim().slice(0, 60) || pl?.name || EXP_CATS[cat].n;
   const x: Expense = { id: editId ?? uid(), day, title, amount, krw, cat, payer, split };
-  if (!krw) x.pay = document.querySelector<HTMLInputElement>('input[name=ePay]:checked')?.value === 'card' ? 'card' : 'cash';
+  if (!krw) {
+    const pv = document.querySelector<HTMLInputElement>('input[name=ePay]:checked')?.value;
+    x.pay = pv === 'card' || pv === 'travel' ? pv : 'cash';
+    const bv = document.querySelector<HTMLInputElement>('#eBilled')?.value.trim() ?? '';
+    if (x.pay === 'card' && bv) {
+      const v = parseAmount(bv);
+      if (isNaN(v)) { $('#eBilled').focus(); return toast('청구된 원화를 숫자로 적어 주세요 (예: 52,300)'); }
+      x.billed = Math.round(v);
+    }
+  }
   if (pl) x.placeId = pl.id;
 
   snap();
@@ -239,9 +262,10 @@ function addExchange(): void {
   if (isNaN(k)) { $('#exKrw').focus(); return toast('낸 원화 금액을 적어 주세요'); }
   if (b.exchanges.length >= 50) return toast('환전 기록은 50줄까지 적을 수 있어요');
   snap();
-  b.exchanges.push({ local: l, krw: Math.round(k) });
+  const tr = document.querySelector<HTMLInputElement>('input[name=exTo]:checked')?.value === 'travel';
+  b.exchanges.push({ local: l, krw: Math.round(k), ...(tr ? { to: 'travel' as const } : {}) });
   commit();
-  toast(`환전 기록을 적었어요 · 1 ${b.cur} = ${fmtRate(rateOf(b))}원`, true);
+  toast(`${tr ? '트래블카드 충전' : '현금 환전'} 기록을 적었어요 · 1 ${b.cur} = ${fmtRate(ratesOf(b)[tr ? 'travel' : 'cash'])}원`, true);
 }
 
 function addPerson(): void {
@@ -321,7 +345,7 @@ export function budgetChange(t: HTMLInputElement): boolean {
     const r = document.querySelector<HTMLInputElement>(`input[name=eCur][value=${krw ? 'krw' : 'local'}]`);
     if (r && !editId) r.checked = true;
     syncForm();
-  } else if (t.name === 'eCur') syncForm();
+  } else if (t.name === 'eCur' || t.name === 'ePay') syncForm();
   else return false;
   return true;
 }

@@ -312,6 +312,8 @@ body.starting .top,body.starting .app{display:none}
 .bbars li span:last-child{font-variant-numeric:tabular-nums;color:var(--mute)}
 .bex{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .bex li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:2px 2px 2px 12px;border-radius:12px;background:var(--panel);font-weight:700}
+.bexk{font-style:normal;font-size:12px;font-weight:700;color:var(--pri);background:var(--bg);border:1px solid var(--pri);border-radius:999px;padding:1px 8px;margin-right:8px}
+.bexto{margin-bottom:8px}
 .bexadd{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .bexadd input{flex:1 1 110px;width:auto!important}
 .bexadd span{color:var(--mute)}
