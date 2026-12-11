@@ -386,7 +386,15 @@ document.addEventListener('change', ev => {
   const t = ev.target as HTMLInputElement, f = t.dataset.f;
   if (ui.mode === 'budget' && budgetChange(t)) return;
   if (!f) return;
-  if (f === 'st') { S.st[ui.day] = t.value || '09:00'; commit(); }
+  if (f === 'at') { // 장소 시간: 고르면 저장, '선택 없음'이면 비움
+    const L = locate(t.dataset.k ?? '');
+    if (!L) return;
+    const e = S.days[L.di][L.i], v = /^\d\d:\d\d$/.test(t.value) ? t.value : '';
+    if (v === (e.at ?? '')) return;
+    snap();
+    if (v) e.at = v; else delete e.at;
+    commit();
+  }
   else if (f === 'dur' || f === 'cat' || f === 'name') {
     const p = place(t.dataset.p ?? '');
     if (!p) return;

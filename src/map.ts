@@ -4,7 +4,7 @@ import * as L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { S, ui, place, CATS, isKey } from './state.ts';
 import type { Place, DayEntry } from './state.ts';
-import { leg } from './route.ts';
+import { step } from './route.ts';
 import { $, esc } from './util.ts';
 
 const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
@@ -43,9 +43,9 @@ export function drawMap(): void {
   let nextLine: L.Polyline | null = null;
   for (let i = 1; i < d.length; i++) {
     const A = place(d[i - 1].p), B = place(d[i].p);
-    const cls = go ? (i === ni ? ' nx' : d[i].done ? ' dn' : '') : '';
-    const line = L.polyline([[A.lat, A.lng], [B.lat, B.lng]], { className: 'seg-l' + cls })
-      .bindTooltip(esc(leg(A, B).s), { sticky: true, className: 'mk-lb' });
+    const cls = go ? (i === ni ? ' nx' : d[i].done ? ' dn' : '') : '', st = step(d[i - 1], d[i]);
+    const line = L.polyline([[A.lat, A.lng], [B.lat, B.lng]], { className: 'seg-l' + cls + (st.fly ? ' fly' : '') })
+      .bindTooltip(esc(st.s), { sticky: true, className: 'mk-lb' });
     if (cls === ' nx') nextLine = line; else line.addTo(layer);
   }
   if (nextLine) nextLine.addTo(layer); // 다음 구간은 맨 위에

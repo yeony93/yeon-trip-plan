@@ -17,7 +17,7 @@ export interface Place {
   url?: string; // 붙여넣은 구글맵 링크 원본 (선택)
 }
 
-export interface DayEntry { k: string; p: string; done?: boolean }
+export interface DayEntry { k: string; p: string; done?: boolean; at?: string } // at: 직접 넣은 시간 "HH:MM" (넣지 않으면 시간 없음)
 
 export interface Trip {
   title: string;
@@ -129,7 +129,7 @@ export const SAMPLE = () => ({
     P('p16', '스린 야시장', 'food', 25.0880, 121.5241, 90),
     P('p17', '단수이 옛거리', 'sight', 25.1697, 121.4406, 120),
   ],
-  days: [['h', 'p1', 'p2', 'p3', 'p4'], ['h', 'p5', 'p6', 'p7', 'p8', 'p9'], ['h', 'p10', 'p11', 'p12'], ['h', 'p13', 'p14', 'p15']],
+  days: [[{ p: 'h', at: '14:00' }, 'p1', 'p2', 'p3', 'p4'], [{ p: 'h', at: '09:30' }, 'p5', 'p6', 'p7', 'p8', 'p9'], [{ p: 'h', at: '08:30' }, 'p10', 'p11', 'p12'], [{ p: 'h', at: '09:00' }, 'p13', 'p14', 'p15']], // 시간은 넣고 싶은 곳만
 });
 
 /** 불러온 데이터(백업 JSON, 저장값)를 검사해서 올바른 Trip으로 고친다. 못 쓰는 데이터면 null. */
@@ -148,7 +148,7 @@ export function norm(o: any): Trip | null {
     });
   const ids = new Set(places.map(p => p.id));
   const days: DayEntry[][] = o.days.slice(0, 30).map((d: any) => (Array.isArray(d) ? d : [])
-    .map((e: any): DayEntry => typeof e === 'string' ? { k: uid(), p: e } : { k: String((e && e.k) || uid()), p: String(e && e.p), done: !!(e && e.done) })
+    .map((e: any): DayEntry => typeof e === 'string' ? { k: uid(), p: e } : ({ k: String((e && e.k) || uid()), p: String(e && e.p), done: !!(e && e.done), ...(e && /^\d\d:\d\d$/.test(e.at) ? { at: e.at } : {}) }))
     .filter((e: DayEntry) => ids.has(e.p)));
   if (!days.length) days.push([]);
   const st = days.map((_, i) => /^\d\d:\d\d$/.test(o.st && o.st[i]) ? o.st[i] : '09:00');
